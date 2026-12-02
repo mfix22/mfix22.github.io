@@ -32,6 +32,7 @@
   flex-direction: column;
   align-items: center;
   isolation: isolate;
+  width: max-content;
   padding: 0 0 calc(var(--k) * 30px);
   margin: 0;
   border: 0;
@@ -66,8 +67,8 @@
   padding: calc(var(--k) * 7px) calc(var(--k) * 15px) calc(var(--k) * 8px);
   background:
     /* nail heads near each stake */
-    radial-gradient(circle at calc(var(--k) * 8px) 50%, var(--ink) 0 1.7px, transparent 2.3px),
-    radial-gradient(circle at calc(100% - var(--k) * 8px) 50%, var(--ink) 0 1.7px, transparent 2.3px),
+    radial-gradient(circle at calc(var(--k) * 8px) 50%, rgba(35, 29, 59, 0.6) 0 1.5px, transparent 2.1px),
+    radial-gradient(circle at calc(100% - var(--k) * 8px) 50%, rgba(35, 29, 59, 0.6) 0 1.5px, transparent 2.1px),
     /* sun catching the top edge of the plank */
     linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px),
     var(--sign);
@@ -193,14 +194,18 @@
   --wood-shade: #8a5a39;
   --k: 1;
   --dx: 0px;
+  --lift: 0px;
+  --avail: 9999px;
   position: absolute;
   transform: translate(-50%, -100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   isolation: isolate;
-  padding-bottom: calc(var(--k) * 46px);
-  pointer-events: auto;
+  width: max-content;
+  padding-bottom: calc(var(--k) * 46px + var(--lift));
+  /* only the boards themselves take clicks, not the box around the post */
+  pointer-events: none;
 }
 
 .signpost::after {
@@ -285,6 +290,7 @@
   color: var(--ink) !important;
   text-decoration: none !important;
   cursor: pointer;
+  pointer-events: auto;
   filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink)) drop-shadow(0 2.5px 0 var(--ink))
     drop-shadow(0 -2.5px 0 var(--ink)) drop-shadow(3px 4px 0 var(--ink));
   transform: rotate(var(--tilt));
@@ -299,8 +305,8 @@
   justify-content: center;
   box-sizing: border-box;
   min-height: 38px;
-  min-width: calc(var(--k) * 132px);
-  max-width: calc(var(--k) * 186px);
+  min-width: min(calc(var(--k) * 132px), calc(var(--avail) - var(--k) * 26px));
+  max-width: min(calc(var(--k) * 186px), calc(var(--avail) - var(--k) * 26px));
   background:
     linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px calc(100% - 5px), rgba(43, 36, 88, 0.14) calc(100% - 5px)),
     var(--sign);
@@ -398,14 +404,17 @@
   --steel-shade: #6b75a0;
   --green: #1f8f4e;
   --k: 1;
+  --dx: 0px;
+  --lift: 0px;
   position: absolute;
   transform: translate(-50%, -100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   isolation: isolate;
-  padding-bottom: calc(var(--k) * 128px);
-  pointer-events: auto;
+  width: max-content;
+  padding-bottom: calc(var(--k) * 128px + var(--lift));
+  pointer-events: none;
 }
 
 .streetSign::after {
@@ -472,6 +481,7 @@
   flex-direction: column;
   align-items: center;
   gap: calc(var(--k) * 12px);
+  transform: translateX(var(--dx));
 }
 
 .streetSign li {
@@ -517,6 +527,7 @@
   text-decoration: none !important;
   white-space: nowrap;
   text-shadow: 0 2px 0 rgba(20, 24, 60, 0.35);
+  pointer-events: auto;
   transform-origin: 50% 0;
   transition:
     transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1),
@@ -597,7 +608,7 @@
   position: absolute;
   transform: translate(-50%, -100%);
   display: block;
-  width: calc(var(--k) * 80px);
+  width: calc(var(--k) * 84px);
   isolation: isolate;
   color: var(--ink) !important;
   text-decoration: none !important;
@@ -629,15 +640,15 @@
 
 .flag {
   transform-box: view-box;
-  transform-origin: 21.5px 60px;
+  transform-origin: 30.5px 78px;
   transform: rotate(90deg);
   transition: transform 0.32s cubic-bezier(0.3, 1.8, 0.5, 1);
 }
 
 .letter {
   transform-box: view-box;
-  transform-origin: 62px 60px;
-  transform: translateY(26px);
+  transform-origin: 69px 70px;
+  transform: translateY(16px);
   transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
@@ -648,7 +659,7 @@
 
 .mailbox:hover .letter,
 .mailbox:focus-visible .letter {
-  transform: translateY(-24px) rotate(-8deg);
+  transform: translateY(-30px) rotate(-8deg);
 }
 
 .mailbox:active svg {
@@ -666,10 +677,12 @@
   box-shadow: 0 0 0 9px var(--ink);
 }
 
+/* "Say hi" speech bubble, off to the lawn side of the box (away from the
+   road and the yard signs) */
 .mailLabel {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + var(--k) * 26px);
+  right: calc(100% + var(--k) * 4px);
+  top: 14%;
   padding: 3px 10px 4px;
   background: #fff;
   border: 2.5px solid var(--ink);
@@ -681,39 +694,40 @@
   color: var(--ink);
   white-space: nowrap;
   opacity: 0;
-  transform: translate(-50%, 6px);
+  transform: translateX(8px) scale(0.9);
+  transform-origin: 100% 50%;
   transition:
     opacity 0.15s,
     transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
   pointer-events: none;
 }
 
-/* little speech-bubble tail */
+/* little speech-bubble tail pointing at the mailbox */
 .mailLabel::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 100%;
+  left: 100%;
+  top: 50%;
   width: 9px;
   height: 9px;
-  margin: -4px 0 0 -5px;
+  margin: -5px 0 0 -4px;
   background: #fff;
   border-right: 2.5px solid var(--ink);
-  border-bottom: 2.5px solid var(--ink);
+  border-top: 2.5px solid var(--ink);
   transform: rotate(45deg);
 }
 
 .mailbox:hover .mailLabel,
 .mailbox:focus-visible .mailLabel {
   opacity: 1;
-  transform: translate(-50%, 0);
+  transform: none;
 }
 
-/* touch screens can't hover, so the tag is always out */
+/* touch screens can't hover, so the bubble is always out */
 @media (hover: none) {
   .mailLabel {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
 }
 

@@ -36,6 +36,18 @@ function lampsInFront(layout, house, scale) {
     })
 }
 
+// Mike's footprint on screen (CSS px). He's drawn in a 300 × 700 box with his
+// feet at the bottom; allow for swinging arms and a coffee cup.
+function mikeBox(layout, scale) {
+  const { x, y, height } = layout.mike
+  return {
+    left: (x - height * 0.19) * scale,
+    right: (x + height * 0.19) * scale,
+    top: (y - height) * scale,
+    bottom: y * scale,
+  }
+}
+
 // The homepage: Mike walking down a sunny street. Each `##` section of
 // pages/index.md lives in one of the houses.
 export function Street({ markdoc }) {
@@ -48,10 +60,13 @@ export function Street({ markdoc }) {
   const layout = useMemo(() => makeLayout(W, indexed.length), [W, indexed.length])
   const scale = size ? size.h / H : null
   const interactiveHouses = useMemo(() => layout.houses.filter((h) => h.section != null), [layout])
-  const avoid = useMemo(
-    () => (scale ? Object.fromEntries(interactiveHouses.map((h) => [h.id, lampsInFront(layout, h, scale)])) : {}),
-    [layout, interactiveHouses, scale]
-  )
+  const mike = useMemo(() => (scale ? mikeBox(layout, scale) : null), [layout, scale])
+  // things a yard sign shouldn't sit on top of: nearer lamp posts, and Mike
+  const avoid = useMemo(() => {
+    if (!scale) return {}
+    const him = { x: (mike.left + mike.right) / 2, half: (mike.right - mike.left) / 2, top: mike.top, bottom: mike.bottom }
+    return Object.fromEntries(interactiveHouses.map((h) => [h.id, [...lampsInFront(layout, h, scale), him]]))
+  }, [layout, interactiveHouses, scale, mike])
 
   const [open, setOpen] = useState(null)
   const [origin, setOrigin] = useState(null)
@@ -269,9 +284,11 @@ export function Street({ markdoc }) {
                 onOpen={openSection}
                 onHover={hover}
                 mail={mailto}
+                mike={mike}
+                ceilingRef={introRef}
               />
             )}
-            <StreetSign at={layout.streetSign} scale={scale} links={socials} />
+            <StreetSign at={layout.streetSign} scale={scale} links={socials} mike={mike} ceilingRef={introRef} />
             <Mailbox at={layout.mailbox} scale={scale} mail={mailto} />
           </>
         )}
@@ -296,9 +313,11 @@ export function Street({ markdoc }) {
       })}
 
       <footer ref={footerRef} className={styles.footer}>
-        <span>© 2016–{year} Mike Fix 🤙🏻</span> <span className={styles.dot}>·</span>{' '}
+        <span>© 2016–{year} Mike Fix 🤙🏻</span>
+        <span className={styles.sep}> · </span>
         <span>
-          <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> · powered by{' '}
+          <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> ·{' '}
+          <span className={styles.by}>powered by </span>
           <Link href="https://markdoc.dev">Markdoc</Link>
         </span>
       </footer>

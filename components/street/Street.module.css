@@ -23,8 +23,10 @@
   border-radius: 3px;
 }
 
-.street a:hover {
-  background: var(--link-hover);
+@media (hover: hover) {
+  .street a:hover {
+    background: var(--link-hover);
+  }
 }
 
 .street a:focus {
@@ -69,7 +71,7 @@
   /* a fat ink outline outside the letters, plus a hard cartoon drop */
   -webkit-text-stroke: 0.13em var(--ink);
   paint-order: stroke fill;
-  text-shadow: 0.04em 0.07em 0 var(--ink);
+  text-shadow: 0.055em 0.1em 0 var(--ink);
   transform: rotate(-2.5deg);
   transform-origin: 0 100%;
   animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
@@ -148,7 +150,7 @@
   place-items: center;
   padding: 24px 16px;
   background: rgba(35, 29, 59, 0.42);
-  animation: fadeIn 0.22s ease both;
+  animation: fadeIn 0.16s ease both;
 }
 
 .cardLayer[hidden] {
@@ -171,19 +173,24 @@
   border-radius: 26px 22px 28px 24px;
   box-shadow: 8px 10px 0 var(--ink);
   overflow: hidden;
-  animation: grow 0.42s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+  animation: grow 0.46s both;
 }
 
 /* grows out of the sign that opened it (--ox/--oy), or pops in place */
 @keyframes grow {
-  from {
+  0% {
     opacity: 0;
     transform: translate(var(--ox), var(--oy)) scale(var(--s0));
+    animation-timing-function: cubic-bezier(0.25, 0.7, 0.35, 1);
   }
-  45% {
+  18% {
     opacity: 1;
   }
-  to {
+  72% {
+    transform: translate(0, 0) scale(1.025);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
@@ -283,10 +290,12 @@
   stroke-linecap: round;
 }
 
-.close:hover {
-  background: var(--link-hover);
-  transform: rotate(90deg) scale(1.06);
-  box-shadow: 3px 4px 0 var(--ink);
+@media (hover: hover) {
+  .close:hover {
+    background: var(--link-hover);
+    transform: rotate(90deg) scale(1.06);
+    box-shadow: 3px 4px 0 var(--ink);
+  }
 }
 
 .close:active {
@@ -521,22 +530,26 @@
     font-size: 14.5px;
   }
 
-  /* bottom-right corner, clear of Mike's feet */
+  /* two short lines in the corner, clear of Mike's sneakers */
   .footer {
     right: 6px;
-    bottom: 6px;
-    max-width: calc(50% - 50px);
-    padding: 4px 9px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: none;
+    padding: 3px 9px 4px;
+    border-width: 1.5px;
     border-radius: 12px;
+    font-family: var(--font-body);
     font-size: 10px;
     line-height: 1.45;
   }
 
   .footer > span {
     display: block;
+    white-space: nowrap;
   }
 
-  .footer > .dot {
+  .footer > .sep,
+  .by {
     display: none;
   }
 }
