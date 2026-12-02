@@ -2,12 +2,16 @@ import Head from 'next/head'
 
 import { Icon } from '../components/Icon'
 import { Link } from '../components/Link'
+import { Street } from '../components/street/Street'
 
 import '../public/global.css'
 
 export default function App({ Component, pageProps }) {
   let children
-  if (pageProps.markdoc) {
+  const layout = pageProps.markdoc && pageProps.markdoc.frontmatter.layout
+  if (layout === 'street') {
+    children = <Street markdoc={pageProps.markdoc} />
+  } else if (pageProps.markdoc) {
     children = (
       <main>
         <h1>{pageProps.markdoc.frontmatter.title}</h1>

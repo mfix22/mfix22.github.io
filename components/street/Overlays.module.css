@@ -1,0 +1,309 @@
+/* HTML props layered on top of the SVG street: yard signs, the narrow-screen
+   signpost, the street-name sign (social links) and the mailbox. */
+
+.signs {
+  display: contents;
+}
+
+.sign {
+  --ink: #231d3b;
+  --k: 1;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.signBoard {
+  display: block;
+  max-width: calc(var(--k) * 150px);
+  padding: calc(var(--k) * 6px) calc(var(--k) * 12px);
+  background: var(--sign);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 3px 4px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: calc(var(--k) * 16px);
+  line-height: 1.15;
+  text-align: center;
+  transform-origin: 50% 120%;
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.signPost {
+  display: block;
+  width: calc(var(--k) * 9px);
+  height: calc(var(--k) * 34px);
+  background: #9a6442;
+  border: 3px solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+
+.sign:hover .signBoard,
+.sign.hot .signBoard {
+  transform: rotate(-5deg) scale(1.08);
+}
+
+.sign:focus-visible {
+  outline: none;
+}
+
+.sign:focus-visible .signBoard {
+  outline: 3px dashed #fff;
+  outline-offset: 4px;
+}
+
+.hot {
+}
+
+.streetSign {
+  --ink: #231d3b;
+  --k: 1;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.streetSign ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--k) * 6px);
+}
+
+.streetSign li {
+  margin: 0;
+  padding: 0;
+}
+
+.blade a,
+.bladeAlt a {
+  display: block;
+  padding: calc(var(--k) * 5px) calc(var(--k) * 14px);
+  background: #1f9d55;
+  color: #fff !important;
+  border: 3px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #fff, 3px 4px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: calc(var(--k) * 15px);
+  text-decoration: none !important;
+  white-space: nowrap;
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.blade a {
+  transform: rotate(-3deg);
+}
+
+.bladeAlt a {
+  transform: rotate(4deg);
+}
+
+.blade a:hover,
+.bladeAlt a:hover,
+.blade a:focus-visible,
+.bladeAlt a:focus-visible {
+  background: #23b862;
+  transform: rotate(0deg) scale(1.06);
+}
+
+.pole {
+  display: block;
+  width: calc(var(--k) * 10px);
+  height: calc(var(--k) * 150px);
+  margin-top: -2px;
+  background: #8a93b8;
+  border: 3px solid var(--ink);
+  border-top: 0;
+}
+
+.signpost {
+  --ink: #231d3b;
+  --k: 1;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.signpost ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--k) * 7px);
+}
+
+.signpost li {
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+.post {
+  display: block;
+  width: calc(var(--k) * 11px);
+  height: calc(var(--k) * 46px);
+  margin-top: -2px;
+  background: #9a6442;
+  border: 3px solid var(--ink);
+  border-top: 0;
+}
+
+/* Arrow-shaped boards: the clip-path makes the arrow, the drop-shadows on the
+   wrapper draw a cartoon outline around it. */
+.board {
+  --sign: #ffd84d;
+  position: relative;
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink) !important;
+  text-decoration: none !important;
+  cursor: pointer;
+  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
+    drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
+    drop-shadow(3px 4px 0 var(--ink));
+  transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board:hover {
+  background: none !important;
+}
+
+.board span {
+  display: block;
+  min-width: calc(var(--k) * 120px);
+  max-width: calc(var(--k) * 170px);
+  background: var(--sign);
+  font-family: var(--font-display);
+  font-size: calc(var(--k) * 15px);
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+}
+
+.toRight span {
+  padding: calc(var(--k) * 7px) calc(var(--k) * 26px) calc(var(--k) * 7px) calc(var(--k) * 12px);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%);
+}
+
+.toLeft span {
+  padding: calc(var(--k) * 7px) calc(var(--k) * 12px) calc(var(--k) * 7px) calc(var(--k) * 26px);
+  clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%);
+}
+
+.toRight {
+  transform: translateX(14%) rotate(2deg);
+}
+
+.toLeft {
+  transform: translateX(-14%) rotate(-2deg);
+}
+
+.board:hover,
+.board:focus-visible,
+.board.hot {
+  transform: translateX(0) scale(1.06);
+  outline: none;
+}
+
+.board:focus-visible span {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+.mailbox {
+  --ink: #231d3b;
+  --k: 1;
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: calc(var(--k) * 74px);
+  pointer-events: auto;
+  text-decoration: none !important;
+}
+
+.mailbox:hover {
+  background: none !important;
+}
+
+.mailbox svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.flag {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: rotate(-90deg);
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.mailbox:hover .flag,
+.mailbox:focus-visible .flag {
+  transform: rotate(0deg);
+}
+
+.mailLabel {
+  position: absolute;
+  top: -1.9em;
+  padding: 2px 8px;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: calc(var(--k) * 13px);
+  color: var(--ink);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.15s, transform 0.15s;
+}
+
+.mailbox:hover .mailLabel,
+.mailbox:focus-visible .mailLabel {
+  opacity: 1;
+  transform: none;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .signBoard,
+  .board,
+  .flag,
+  .blade a,
+  .bladeAlt a {
+    transition: none;
+  }
+}
