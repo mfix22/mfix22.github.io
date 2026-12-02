@@ -1,6 +1,7 @@
 .street {
   --ink: #231d3b;
   --paper: #fffaf0;
+  --pink-line: #ff5fd2;
   --link-hover: #ffe1fa;
   position: relative;
   width: 100%;
@@ -18,10 +19,21 @@
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-  text-decoration-color: #ff5fd2;
+  text-decoration-color: var(--pink-line);
+  border-radius: 3px;
 }
 
 .street a:hover {
+  background: var(--link-hover);
+}
+
+.street a:focus {
+  outline: none;
+}
+
+.street a:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
   background: var(--link-hover);
 }
 
@@ -32,9 +44,10 @@
   height: 100%;
   display: block;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* ------------------------------------------------------------ intro cloud */
+/* --------------------------------------------------------- title + intro */
 
 .intro {
   position: absolute;
@@ -45,22 +58,37 @@
 }
 
 .title {
+  display: inline-block;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(42px, 8.4vh, 100px);
-  line-height: 1.05;
+  font-size: clamp(44px, min(8.4vh, 19vw), 104px);
+  line-height: 1.04;
   color: #fff;
-  margin: 0 0 clamp(0px, 0.6vh, 8px) clamp(8px, 1.2vw, 20px);
-  letter-spacing: 0.01em;
-  text-shadow:
-    3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink),
-    2px 2px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink),
-    5px 7px 0 var(--ink);
+  margin: 0 0 clamp(0px, 0.5vh, 8px) clamp(10px, 1.4vw, 22px);
+  letter-spacing: 0.02em;
+  /* a fat ink outline outside the letters, plus a hard cartoon drop */
+  -webkit-text-stroke: 0.13em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.04em 0.07em 0 var(--ink);
+  transform: rotate(-2.5deg);
+  transform-origin: 0 100%;
+  animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+@keyframes titleIn {
+  from {
+    opacity: 0;
+    transform: rotate(-6deg) translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-2.5deg);
+  }
 }
 
 .cloud {
   position: relative;
-  padding: clamp(26px, 3.6vh, 40px) clamp(28px, 3vw, 48px) clamp(30px, 4vh, 44px);
+  padding: clamp(26px, 3.6vh, 40px) clamp(28px, 3vw, 48px) clamp(32px, 4.2vh, 46px);
   font-size: clamp(12.5px, 1.7vh, 16px);
   line-height: 1.55;
 }
@@ -118,8 +146,9 @@
   z-index: 20;
   display: grid;
   place-items: center;
-  padding: 16px;
-  background: rgba(35, 29, 59, 0.3);
+  padding: 24px 16px;
+  background: rgba(35, 29, 59, 0.42);
+  animation: fadeIn 0.22s ease both;
 }
 
 .cardLayer[hidden] {
@@ -128,102 +157,298 @@
 
 .card {
   --card: #ffd84d;
+  --ox: 0px;
+  --oy: 24px;
+  --s0: 0.86;
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(580px, 100%);
-  max-height: min(80vh, 760px);
+  width: min(600px, 100%);
+  max-height: min(82vh, 780px);
   background: var(--paper);
   color: var(--ink);
   border: 3.5px solid var(--ink);
-  border-radius: 24px;
+  border-radius: 26px 22px 28px 24px;
   box-shadow: 8px 10px 0 var(--ink);
   overflow: hidden;
-  animation: pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+  animation: grow 0.42s cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+/* grows out of the sign that opened it (--ox/--oy), or pops in place */
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: translate(var(--ox), var(--oy)) scale(var(--s0));
+  }
+  45% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
 }
 
 .cardHead {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px 14px 22px;
-  background: var(--card);
-  border-bottom: 3.5px solid var(--ink);
+  padding: 16px 16px 14px 20px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.35) 0 4px, transparent 4px),
+    var(--card);
+}
+
+/* scalloped awning edge along the bottom of the header */
+.cardHead::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 14px;
+  background: radial-gradient(circle at 50% 0, var(--card) 0 9px, var(--ink) 9.5px 12px, transparent 12.5px) 50% 0 /
+    24px 14px repeat-x;
+  pointer-events: none;
 }
 
 .cardHead h2 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(22px, 3vh, 30px);
-  line-height: 1.15;
+  font-size: clamp(23px, 3.1vh, 31px);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.cardHead h2:focus {
+  outline: none;
+}
+
+/* the house-number plate, like the one on the gable */
+.plate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 30px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 9px;
+  box-shadow: 2px 3px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1;
+  transform: rotate(-4deg);
 }
 
 .close {
   flex: none;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 3px solid var(--ink);
   border-radius: 50%;
   background: #fff;
   color: var(--ink);
-  font-size: 26px;
-  line-height: 1;
   cursor: pointer;
   box-shadow: 2px 3px 0 var(--ink);
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1),
+    box-shadow 0.2s ease,
+    background-color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.close svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.4;
+  stroke-linecap: round;
 }
 
 .close:hover {
   background: var(--link-hover);
+  transform: rotate(90deg) scale(1.06);
+  box-shadow: 3px 4px 0 var(--ink);
+}
+
+.close:active {
+  transform: translate(2px, 3px) rotate(90deg) scale(0.96);
+  box-shadow: 0 0 0 var(--ink);
+  transition-duration: 0.06s;
+}
+
+.close:focus {
+  outline: none;
 }
 
 .close:focus-visible {
-  outline: 3px dashed var(--ink);
-  outline-offset: 3px;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow:
+    2px 3px 0 var(--ink),
+    0 0 0 8px var(--ink);
 }
 
 .cardBody {
-  padding: 20px 24px 24px;
+  padding: 30px 26px 26px 24px;
   overflow: auto;
+  overscroll-behavior: contain;
   font-size: 15px;
   line-height: 1.5;
+  /* scroll shadows: only show when there's more to scroll to */
+  background:
+    linear-gradient(var(--paper) 30%, rgba(255, 250, 240, 0)) center top / 100% 36px no-repeat local,
+    linear-gradient(rgba(255, 250, 240, 0), var(--paper) 70%) center bottom / 100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(35, 29, 59, 0.2), transparent) center top / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(35, 29, 59, 0.2), transparent) center bottom / 100% 12px
+      no-repeat scroll,
+    var(--paper);
 }
 
 .cardBody ul {
-  margin: 0 0 0 1ch;
-  list-style-type: '☛';
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .cardBody li {
-  margin-bottom: 12px;
-  padding-inline-start: 1ch;
+  position: relative;
+  margin: 0;
+  padding-left: 28px;
 }
 
-.cardBody li::marker {
-  color: var(--ink);
+/* house-coloured bubble bullets */
+.cardBody li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.32em;
+  width: 11px;
+  height: 11px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 1.5px 2px 0 var(--ink);
+}
+
+.cardBody a {
+  text-decoration-thickness: 2px;
 }
 
 .cardBody p {
-  margin: 1em 0 0;
+  margin: 1.1em 0 0;
   line-height: 1.5;
 }
 
-.cardBody :global(.small) {
-  font-size: 0.85em;
+.cardBody > div > p:first-child {
+  margin-top: 0;
 }
 
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+.cardBody :global(.small) {
+  font-size: 0.86em;
+  opacity: 0.85;
+}
+
+/* Talk / Podcast badges: restyled as little stickers */
+.cardBody span[style*='var(--pink)'] {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px 1px !important;
+  border: 2px solid var(--ink);
+  border-radius: 999px !important;
+  color: var(--ink) !important;
+  font-family: var(--font-display);
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  line-height: 1.4;
+  vertical-align: 1px;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+
+/* The List component's "More…" expander, as a chunky pill button */
+.cardBody li[style*='list-style'] {
+  padding-left: 0;
+  margin-top: 2px;
+}
+
+.cardBody li[style*='list-style']::before {
+  content: none;
+}
+
+.cardBody li[style*='list-style'] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 18px 7px;
+  background: var(--card);
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 3px 0 var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1;
+  user-select: none;
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.7, 0.5, 1),
+    box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* a drawn chevron, so screen readers don't announce a glyph */
+.cardBody li[style*='list-style'] > span::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  transform: rotate(45deg);
+}
+
+.cardBody li[style*='list-style'] > span:hover {
+  transform: translateY(-2px) rotate(-1.5deg);
+  box-shadow: 3px 5px 0 var(--ink);
+}
+
+.cardBody li[style*='list-style'] > span:active {
+  transform: translate(2px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+  transition-duration: 0.06s;
+}
+
+.cardBody li[style*='list-style'] > span:focus {
+  outline: none;
+}
+
+.cardBody li[style*='list-style'] > span:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow:
+    2px 3px 0 var(--ink),
+    0 0 0 8px var(--ink);
 }
 
 /* ----------------------------------------------------------------- footer */
@@ -234,16 +459,17 @@
   right: 12px;
   bottom: 8px;
   max-width: calc(100% - 24px);
-  padding: 2px 10px;
+  padding: 2px 12px 3px;
+  border: 2px solid var(--ink);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 250, 240, 0.9);
   color: var(--ink);
   font-size: 11px;
   line-height: 1.6;
   text-align: right;
 }
 
-/* ------------------------------------------------------------------ misc */
+/* ------------------------------------------------------------- phones */
 
 @media (max-width: 640px) {
   .cardLayer {
@@ -253,23 +479,71 @@
 
   .card {
     width: 100%;
-    max-height: 84vh;
-    border-radius: 24px 24px 0 0;
+    max-height: 86vh;
+    max-height: 86svh;
+    border-radius: 26px 26px 0 0;
     border-bottom: 0;
-    box-shadow: 0 -6px 0 rgba(35, 29, 59, 0.25);
-    animation-name: slideUp;
+    box-shadow: 0 -5px 0 rgba(35, 29, 59, 0.28);
+    animation: slideUp 0.38s cubic-bezier(0.2, 1.15, 0.4, 1) both;
   }
 
+  /* grab handle */
+  .card::before {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 7px;
+    left: 50%;
+    width: 44px;
+    height: 5px;
+    margin-left: -22px;
+    border-radius: 3px;
+    background: rgba(35, 29, 59, 0.35);
+  }
+
+  .cardHead {
+    padding: 22px 12px 12px 16px;
+    gap: 10px;
+  }
+
+  .cardHead h2 {
+    font-size: 23px;
+  }
+
+  .plate {
+    min-width: 36px;
+    height: 28px;
+    font-size: 14px;
+  }
+
+  .cardBody {
+    padding: 28px 20px calc(26px + env(safe-area-inset-bottom)) 18px;
+    font-size: 14.5px;
+  }
+
+  /* bottom-right corner, clear of Mike's feet */
   .footer {
-    left: 8px;
-    right: 8px;
-    text-align: center;
+    right: 6px;
+    bottom: 6px;
+    max-width: calc(50% - 50px);
+    padding: 4px 9px;
+    border-radius: 12px;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .footer > span {
+    display: block;
+  }
+
+  .footer > .dot {
+    display: none;
   }
 }
 
 @keyframes slideUp {
   from {
-    transform: translateY(40%);
+    transform: translateY(100%);
   }
   to {
     transform: none;
@@ -277,8 +551,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .title,
+  .card,
+  .cardLayer {
     animation: none;
+  }
+
+  .close,
+  .cardBody li[style*='list-style'] > span {
+    transition: none;
   }
 }
 
