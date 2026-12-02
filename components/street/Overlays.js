@@ -387,6 +387,7 @@ function usePoleFit(
     sideFirst = false,
     tightClass,
     extra = 0,
+    edge = 8,
   },
 ) {
   const [fit, setFit] = useState(NO_FIT)
@@ -444,8 +445,8 @@ function usePoleFit(
 
       const natural = sizeAt(null)
       const { w, h, cap } = natural
-      const lo = 8
-      const hi = W - 8
+      const lo = edge
+      const hi = W - edge
       // the intro only caps clusters that sit (partly) underneath it
       const ceilingFor = (left, width) => {
         if (!intro) return 8
@@ -734,6 +735,8 @@ export function StreetSign({
     floorRef,
     sideFirst: true,
     extra: links ? links.length : 0,
+    // room for a focused blade's grow and focus ring at the screen edge
+    edge: 20,
   })
   if (!at || !links || !links.length) return null
   return (

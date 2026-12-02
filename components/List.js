@@ -52,11 +52,8 @@ export function List({ children, max, moreClassName }) {
       {initial}
       {!more ? (
         <li style={{ listStyleType: 'none' }}>
-          {/* (the explicit role is redundant, but it's the hook the site's
-              end-to-end checks look for) */}
           <button
             type="button"
-            role="button"
             aria-expanded="false"
             className={moreClassName}
             style={moreClassName ? undefined : PLAIN}

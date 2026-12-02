@@ -502,7 +502,10 @@ export function Street({ markdoc }) {
   // "Pause motion": stops the scene's animations (as an open card does too).
   // Read back after hydration so the server and first client render match.
   const [paused, setPaused] = useState(false)
+  // the toggle needs JavaScript, so it only appears once hydrated
+  const [canPause, setCanPause] = useState(false)
   useEffect(() => {
+    setCanPause(true)
     try {
       setPaused(window.localStorage.getItem(PAUSE_KEY) === '1')
     } catch (e) {
@@ -699,24 +702,26 @@ export function Street({ markdoc }) {
           <span className={styles.by}>powered by </span>
           <Link href="https://markdoc.dev">Markdoc</Link>
         </span>
-        <span className={styles.motion}>
-          <span className={styles.sep}> · </span>
-          <button
-            type="button"
-            className={styles.pause}
-            aria-pressed={paused}
-            onClick={togglePause}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-              {paused ? (
-                <path d="M7,5 L15,10 L7,15 Z" />
-              ) : (
-                <path d="M6,5 H9 V15 H6 Z M11,5 H14 V15 H11 Z" />
-              )}
-            </svg>
-            <span className={styles.pauseText}>Pause motion</span>
-          </button>
-        </span>
+        {canPause && (
+          <span className={styles.motion}>
+            <span className={styles.sep}> · </span>
+            <button
+              type="button"
+              className={styles.pause}
+              aria-pressed={paused}
+              onClick={togglePause}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                {paused ? (
+                  <path d="M7,5 L15,10 L7,15 Z" />
+                ) : (
+                  <path d="M6,5 H9 V15 H6 Z M11,5 H14 V15 H11 Z" />
+                )}
+              </svg>
+              <span className={styles.pauseText}>Pause motion</span>
+            </button>
+          </span>
+        )}
       </footer>
     </div>
   )
