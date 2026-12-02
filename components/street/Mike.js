@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { INK } from './palette'
 
 // Mike, the site owner, walking straight at the viewer down the middle of the
@@ -767,7 +768,7 @@ function Head() {
   )
 }
 
-export function Mike({ x, y, height, peace = false }) {
+export const Mike = memo(function Mike({ x, y, height, peace = false }) {
   const k = height / 700
   // clipPath ids must be unique per instance on the page
   const uid = `mk${Math.round(x)}-${Math.round(y)}-${Math.round(height)}`
@@ -801,4 +802,4 @@ export function Mike({ x, y, height, peace = false }) {
       </g>
     </g>
   )
-}
+})

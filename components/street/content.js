@@ -18,7 +18,7 @@ export function textOf(node) {
   return ''
 }
 
-export function slugify(s) {
+function slugify(s) {
   return s
     .toLowerCase()
     .normalize('NFKD')
@@ -32,7 +32,10 @@ function isLinkRow(node) {
   const kids = node.children || []
   const links = kids.filter((k) => isTag(k) && k.name === 'Link')
   const rest = kids.filter((k) => !(isTag(k) && k.name === 'Link'))
-  return links.length > 0 && rest.every((k) => typeof k === 'string' && /^[\s•·|,/-]*$/.test(k))
+  return (
+    links.length > 0 &&
+    rest.every((k) => typeof k === 'string' && /^[\s•·|,/-]*$/.test(k))
+  )
 }
 
 function findFirst(node, pred) {
@@ -54,7 +57,11 @@ export function splitContent(root) {
   for (const node of children) {
     if (isTag(node) && node.name === 'h2') {
       const title = textOf(node).trim()
-      sections.push({ title, slug: slugify(title) || `section-${sections.length + 1}`, nodes: [] })
+      sections.push({
+        title,
+        slug: slugify(title) || `section-${sections.length + 1}`,
+        nodes: [],
+      })
     } else if (sections.length) {
       sections[sections.length - 1].nodes.push(node)
     } else if (!socials.length && isLinkRow(node)) {
@@ -66,13 +73,18 @@ export function splitContent(root) {
     }
   }
 
-  const mail = findFirst(root, (n) => n.name === 'Link' && /^mailto:/.test(n.attributes.href || ''))
+  const mail = findFirst(
+    root,
+    (n) => n.name === 'Link' && /^mailto:/.test(n.attributes.href || ''),
+  )
 
   return {
     intro,
     socials,
     sections,
-    mailto: mail ? { href: mail.attributes.href, label: textOf(mail).trim() } : null,
+    mailto: mail
+      ? { href: mail.attributes.href, label: textOf(mail).trim() }
+      : null,
   }
 }
 

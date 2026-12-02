@@ -17,7 +17,7 @@ import { HOUSES } from './palette'
 export const H = 1000
 export const DEFAULT_W = 1600
 
-export const WORLD = {
+const WORLD = {
   roadHalf: 3.4, // half the asphalt width
   curb: 0.3,
   sidewalk: 1.7,
@@ -91,7 +91,8 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
   for (const side of [-1, 1]) {
     for (let i = 0; i < WORLD.perSide; i++) {
       const seed = i * 2 + (side > 0 ? 1 : 0)
-      const zFront = WORLD.firstZ + i * (houseDepth + gap) + (side > 0 ? WORLD.stagger : 0)
+      const zFront =
+        WORLD.firstZ + i * (houseDepth + gap) + (side > 0 ? WORLD.stagger : 0)
       // The nearest left house is a bungalow so its roof stays under the intro cloud.
       const twoStorey = side < 0 && i === 0 ? false : rand(seed + 4) > 0.45
       const wallH = twoStorey ? 5.4 : 3.6
@@ -105,7 +106,13 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
         side,
         index: i,
         seed,
-        variant: Math.floor(rand(seed + 1) * 4),
+        // Street number on the gable and on the card plate: odd on the left,
+        // even on the right, counting away from the camera.
+        number: side === -1 ? 11 + 2 * i : 12 + 2 * i,
+        // Main house style: 0 cottage, 1 porch, 2 dormer, 3 bay.
+        variant: (i + (side > 0 ? 2 : 0)) % 4,
+        // Secondary details (awning colour, attic window, ...).
+        detail: Math.floor(rand(seed + 1) * 4),
         twoStorey,
         zFront,
         zBack: zFront + houseDepth,
@@ -125,7 +132,9 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
   // comfortably on screen (on a phone the very nearest houses are cropped).
   const margin = nav === 'yard' ? clamp(W * 0.09, 70, 140) : 0
   const usable = houses
-    .filter((h) => h.sign.x > margin && h.sign.x < W - margin && h.sign.y < H - 120)
+    .filter(
+      (h) => h.sign.x > margin && h.sign.x < W - margin && h.sign.y < H - 120,
+    )
     .sort((a, b) => a.zFront - b.zFront)
   usable.slice(0, sectionCount).forEach((h, i) => {
     h.section = i
@@ -157,6 +166,27 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
     }
   })
 
+  // Ultrawide screens show a lot of lawn out beyond the nearest houses: a big
+  // tree or two there keeps it from looking bare. (Only the ones that land on
+  // screen: every tree is ~40-60 SVG elements.)
+  if (aspect > 1.9) {
+    for (const side of [-1, 1]) {
+      const near = houses.find((h) => h.side === side && h.index === 0)
+      const spots = side < 0 ? [3] : [3, 8.5]
+      spots.forEach((out, i) => {
+        const seed = 200 + i * 2 + (side > 0 ? 1 : 0)
+        trees.push({
+          id: `O${side < 0 ? 'L' : 'R'}${i}`,
+          x: side * (bands.houseOuter + out + 1.6 * rand(seed + 40)),
+          z: near.zFront + 0.6 + 1.4 * rand(seed + 41),
+          height: lerp(6.6, 8.6, rand(seed + 42)),
+          variant: Math.floor(rand(seed + 43) * 3),
+          seed,
+        })
+      })
+    }
+  }
+
   // ------------------------------------------------------------ lamp posts
   const lamps = []
   for (const side of [-1, 1]) {
@@ -175,6 +205,14 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
     x: cx,
     y: H - lerp(36, 58, t), // feet
     height: lerp(300, 380, t),
+    // His footprint on screen as signed fractions of `height`, relative to the
+    // feet point (x, y): the union of every walk-cycle frame and the peace-sign
+    // pose (the coffee cup sets the left edge, the V-sign hand the right, the
+    // cap the top). Measured in the browser from the getBBox() of each visible
+    // shape in Mike.js (strokes included), mapped into viewBox units, with the
+    // animations paused at 8 points of the walk cycle and again in the peace
+    // pose; rounded outwards. Re-measure if Mike's drawing changes.
+    box: { left: -0.19, right: 0.216, top: -0.995 },
   }
 
   // Overlay anchors (HTML elements in the page sit on these points).
@@ -184,12 +222,17 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
   }
   const atRow = (row) => groundZ(H * row)
   const sidewalkMid = bands.curb + sidewalk * 0.45
+  // The street-name sign stands near the corner, close to the camera, so its
+  // blades stay below the nearest right-hand house's windows and its sign.
   const streetSign =
     nav === 'yard'
-      ? anchor(bands.curb + 0.35, Math.max(zBottom * 1.32, 5))
-      : anchor(sidewalkMid, atRow(0.84))
+      ? anchor(bands.sidewalk - 0.2, Math.max(zBottom * 1.18, 4.6))
+      : anchor(sidewalkMid, atRow(0.9))
   const signpost = nav === 'signpost' ? anchor(-sidewalkMid, atRow(0.84)) : null
-  const mailbox = nav === 'yard' ? anchor(-(bands.curb + sidewalk * 0.6), Math.max(zBottom * 1.42, 5.4)) : null
+  const mailbox =
+    nav === 'yard'
+      ? anchor(-(bands.curb + sidewalk * 0.6), Math.max(zBottom * 1.42, 5.4))
+      : null
 
   return {
     W,
@@ -218,46 +261,6 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
     signpost,
     mailbox,
   }
-}
-
-// "x,y x,y …" for a list of 3D points.
-export function pts(layout, list) {
-  return list
-    .map(([x, y, z]) => {
-      const [sx, sy] = layout.project(x, y, z)
-      return `${sx.toFixed(1)},${sy.toFixed(1)}`
-    })
-    .join(' ')
-}
-
-// Rectangle lying on the ground: x0..x1 sideways, z0..z1 in depth.
-export function groundQuad(layout, x0, x1, z0, z1, y = 0) {
-  return pts(layout, [
-    [x0, y, z0],
-    [x1, y, z0],
-    [x1, y, z1],
-    [x0, y, z1],
-  ])
-}
-
-// Rectangle on a wall that faces the street (constant x).
-export function sideQuad(layout, x, z0, z1, y0, y1) {
-  return pts(layout, [
-    [x, y0, z0],
-    [x, y0, z1],
-    [x, y1, z1],
-    [x, y1, z0],
-  ])
-}
-
-// Rectangle on a wall that faces the camera (constant z).
-export function frontQuad(layout, z, x0, x1, y0, y1) {
-  return pts(layout, [
-    [x0, y0, z],
-    [x1, y0, z],
-    [x1, y1, z],
-    [x0, y1, z],
-  ])
 }
 
 // Every drawable in the scene sorted far → near (painter's algorithm). Houses

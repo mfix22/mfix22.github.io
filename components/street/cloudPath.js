@@ -10,19 +10,21 @@ export function cloudPath(x, y, w, h, opts = {}) {
   const top = opts.top || 46
   const side = opts.side || 34
   const bulge = Math.max(0.5, opts.bulge || 0.62)
-  const flatBottom = !!opts.flatBottom
 
-  const edge = (x0, y0, x1, y1, size, flat) => {
+  const edge = (x0, y0, x1, y1, size) => {
     const len = Math.hypot(x1 - x0, y1 - y0)
     const n = Math.max(1, Math.round(len / size))
-    if (flat) return ` L${x1.toFixed(1)},${y1.toFixed(1)}`
     // Bumps alternate between a bit bigger and a bit smaller (deterministically,
     // seeded by where the edge starts) so the outline reads as hand drawn
     // rather than stamped.
     const phase = x0 * 0.013 + y0 * 0.017
     const weights = []
     for (let i = 0; i < n; i++) {
-      weights.push(n === 1 ? 1 : 1 + 0.24 * Math.sin(i * 2.4 + phase) + (i % 2 ? -0.06 : 0.06))
+      weights.push(
+        n === 1
+          ? 1
+          : 1 + 0.24 * Math.sin(i * 2.4 + phase) + (i % 2 ? -0.06 : 0.06),
+      )
     }
     const total = weights.reduce((a, b) => a + b, 0)
     let d = ''
@@ -35,7 +37,9 @@ export function cloudPath(x, y, w, h, opts = {}) {
       const chord = (len * weights[i]) / total
       const wobble = 1 + 0.08 * Math.sin(i * 1.7 + phase * 2)
       const r = Math.max(chord * 0.5, chord * bulge * wobble)
-      d += ` A${r.toFixed(1)},${r.toFixed(1)} 0 0 1 ${px.toFixed(1)},${py.toFixed(1)}`
+      d += ` A${r.toFixed(1)},${r.toFixed(1)} 0 0 1 ${px.toFixed(
+        1,
+      )},${py.toFixed(1)}`
     }
     return d
   }
@@ -44,10 +48,10 @@ export function cloudPath(x, y, w, h, opts = {}) {
   const y1 = y + h
   return (
     `M${x.toFixed(1)},${y1.toFixed(1)}` +
-    edge(x, y1, x, y, side, false) +
-    edge(x, y, x1, y, top, false) +
-    edge(x1, y, x1, y1, side, false) +
-    edge(x1, y1, x, y1, side * 1.3, flatBottom) +
+    edge(x, y1, x, y, side) +
+    edge(x, y, x1, y, top) +
+    edge(x1, y, x1, y1, side) +
+    edge(x1, y1, x, y1, side * 1.3) +
     ' Z'
   )
 }

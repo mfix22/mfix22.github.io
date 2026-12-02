@@ -2,7 +2,6 @@
 // from here so the whole picture reads as one illustration.
 
 export const INK = '#231d3b' // outlines — a deep indigo instead of pure black
-export const INK_SOFT = 'rgba(35, 29, 59, 0.22)' // hatching / soft shadows
 
 export const SKY_TOP = '#4fb7ff'
 export const SKY_BOTTOM = '#c4efff'
@@ -29,12 +28,48 @@ export const TRUNK = '#9a6442'
 
 // One entry per house colourway. `wall` is the main paint colour.
 export const HOUSES = [
-  { wall: '#ff9fcf', trim: '#fff7ec', roof: '#e2475e', door: '#5b4bd1', sign: '#ff81eb' },
-  { wall: '#7ee6d6', trim: '#fff7ec', roof: '#2f6f8f', door: '#ff8a5b', sign: '#00e1ee' },
-  { wall: '#ffd96e', trim: '#fff7ec', roof: '#e8693f', door: '#3fa7a0', sign: '#ffd84d' },
-  { wall: '#bca8ff', trim: '#fff7ec', roof: '#4b3a9c', door: '#ffcc4d', sign: '#bca8ff' },
-  { wall: '#ffa585', trim: '#fff7ec', roof: '#8a3b52', door: '#55c4ff', sign: '#ffa585' },
-  { wall: '#a3dbff', trim: '#fff7ec', roof: '#33507a', door: '#ff6fa8', sign: '#a3dbff' },
+  {
+    wall: '#ff9fcf',
+    trim: '#fff7ec',
+    roof: '#e2475e',
+    door: '#5b4bd1',
+    sign: '#ff81eb',
+  },
+  {
+    wall: '#7ee6d6',
+    trim: '#fff7ec',
+    roof: '#2f6f8f',
+    door: '#ff8a5b',
+    sign: '#00e1ee',
+  },
+  {
+    wall: '#ffd96e',
+    trim: '#fff7ec',
+    roof: '#e8693f',
+    door: '#3fa7a0',
+    sign: '#ffd84d',
+  },
+  {
+    wall: '#bca8ff',
+    trim: '#fff7ec',
+    roof: '#4b3a9c',
+    door: '#ffcc4d',
+    sign: '#bca8ff',
+  },
+  {
+    wall: '#ffa585',
+    trim: '#fff7ec',
+    roof: '#8a3b52',
+    door: '#55c4ff',
+    sign: '#ffa585',
+  },
+  {
+    wall: '#a3dbff',
+    trim: '#fff7ec',
+    roof: '#33507a',
+    door: '#ff6fa8',
+    sign: '#a3dbff',
+  },
 ]
 
 function hexToRgb(hex) {
@@ -47,7 +82,11 @@ function rgbToHex([r, g, b]) {
   return (
     '#' +
     [r, g, b]
-      .map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0'))
+      .map((v) =>
+        Math.round(Math.max(0, Math.min(255, v)))
+          .toString(16)
+          .padStart(2, '0'),
+      )
       .join('')
   )
 }

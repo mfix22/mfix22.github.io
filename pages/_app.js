@@ -1,10 +1,15 @@
 import Head from 'next/head'
+import dynamic from 'next/dynamic'
 
-import { Icon } from '../components/Icon'
 import { Link } from '../components/Link'
-import { Street } from '../components/street/Street'
 
 import '../public/global.css'
+
+// The illustrated street is only used by the homepage, so it gets its own
+// chunk instead of riding along in _app for every page (still server-rendered).
+const Street = dynamic(() =>
+  import('../components/street/Street').then((m) => m.Street),
+)
 
 export default function App({ Component, pageProps }) {
   let children
@@ -41,7 +46,6 @@ export default function App({ Component, pageProps }) {
           rel="stylesheet"
         />
       </Head>
-      <script src="https://unpkg.com/ionicons@4.4.2/dist/ionicons.js" />
       {children}
     </>
   )

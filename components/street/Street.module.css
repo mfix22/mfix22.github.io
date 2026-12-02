@@ -9,12 +9,95 @@
   height: 100svh;
   min-height: 560px;
   overflow: hidden;
-  background: linear-gradient(#4fb7ff 0%, #c4efff 50%, #86d85f 50%);
+  /* clip, not a scroll container: focusing a sign near the edge mustn't
+     scroll the whole street sideways */
+  overflow: clip;
+  /* Until the scene has measured the window (and with JS off) a CSS sketch of
+     its first frame stands in: sky down to the horizon, grass, and a street
+     receding to the vanishing point. --hz is the horizon (geometry.js: hy/1000)
+     and --rw the asphalt's half-width at the bottom edge, stepped by aspect. */
+  --hz: 63%;
+  --rw: 38%;
+  isolation: isolate;
+  background: linear-gradient(
+    #4fb7ff 0,
+    #a3dfff calc(var(--hz) * 0.7),
+    #d9f1e6 var(--hz),
+    #7fce7d var(--hz),
+    #83d46c calc(var(--hz) + 2.5%),
+    #86d85f calc(var(--hz) + 8%)
+  );
   color: var(--ink);
   font-family: var(--font-mono);
 }
 
-.street a {
+/* sidewalks, then asphalt, both behind the scene */
+.street::before,
+.street::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.street::before {
+  background: #f1e9dc;
+  clip-path: polygon(
+    50% var(--hz),
+    calc(50% + var(--rw) * 1.6) 100%,
+    calc(50% - var(--rw) * 1.6) 100%
+  );
+}
+
+.street::after {
+  background: #676d8c;
+  clip-path: polygon(
+    50% var(--hz),
+    calc(50% + var(--rw)) 100%,
+    calc(50% - var(--rw)) 100%
+  );
+}
+
+@media (min-aspect-ratio: 7/10) {
+  .street {
+    --hz: 58.5%;
+    --rw: 30%;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) {
+  .street {
+    --hz: 54.5%;
+    --rw: 28.5%;
+  }
+}
+
+@media (min-aspect-ratio: 13/10) {
+  .street {
+    --hz: 51%;
+    --rw: 29.5%;
+  }
+}
+
+@media (min-aspect-ratio: 8/5) {
+  .street {
+    --hz: 49%;
+    --rw: 28%;
+  }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .street {
+    --rw: 22%;
+  }
+}
+
+/* text links (the props on the street style their own) */
+.cloudContent a,
+.cardBody a,
+.footer a,
+.noscript a {
   color: inherit;
   text-decoration: underline;
   text-decoration-thickness: 2px;
@@ -24,19 +107,28 @@
 }
 
 @media (hover: hover) {
-  .street a:hover {
-    background: var(--link-hover);
+  .cloudContent a:hover,
+  .cardBody a:hover,
+  .footer a:hover,
+  .noscript a:hover {
+    background-color: var(--link-hover);
   }
 }
 
-.street a:focus {
+.cloudContent a:focus,
+.cardBody a:focus,
+.footer a:focus,
+.noscript a:focus {
   outline: none;
 }
 
-.street a:focus-visible {
+.cloudContent a:focus-visible,
+.cardBody a:focus-visible,
+.footer a:focus-visible,
+.noscript a:focus-visible {
   outline: 2.5px solid var(--ink);
   outline-offset: 2px;
-  background: var(--link-hover);
+  background-color: var(--link-hover);
 }
 
 .scene {
@@ -47,6 +139,15 @@
   display: block;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  animation: streetSceneIn 0.4s ease-out backwards;
+}
+
+/* the scene mounts once it knows the window size, already at its final
+   layout. (Fill backwards only: once played it's gone, not held forever.) */
+@keyframes streetSceneIn {
+  from {
+    opacity: 0;
+  }
 }
 
 /* --------------------------------------------------------- title + intro */
@@ -57,6 +158,10 @@
   top: clamp(10px, 3vh, 40px);
   left: clamp(8px, 3vw, 52px);
   width: min(600px, calc(100% - 16px));
+  /* it's the page's <main>: undo global.css's article-page main padding */
+  max-width: none;
+  margin: 0;
+  padding: 0;
 }
 
 .title {
@@ -74,7 +179,7 @@
   text-shadow: 0.055em 0.1em 0 var(--ink);
   transform: rotate(-2.5deg);
   transform-origin: 0 100%;
-  animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
 }
 
 @keyframes titleIn {
@@ -90,15 +195,17 @@
 
 .cloud {
   position: relative;
-  padding: clamp(26px, 3.6vh, 40px) clamp(28px, 3vw, 48px) clamp(32px, 4.2vh, 46px);
-  font-size: clamp(12.5px, 1.7vh, 16px);
+  padding: clamp(26px, 3.6vh, 40px) clamp(28px, 3vw, 48px)
+    clamp(32px, 4.2vh, 46px);
+  font-size: clamp(13px, 1.7vh, 16px);
   line-height: 1.55;
 }
 
-.cloud:not([data-ready]) {
-  background: #fff;
-  border: 3px solid var(--ink);
-  border-radius: 48px;
+/* short laptop screens: keep the bio at a comfortable reading size */
+@media (min-width: 1024px) {
+  .cloud {
+    font-size: clamp(14px, 1.7vh, 16px);
+  }
 }
 
 .cloudSvg {
@@ -121,6 +228,50 @@
   margin-bottom: 0;
 }
 
+/* JavaScript off: everything behind the signs, as a scrolling paper panel
+   under the intro cloud */
+.noscript {
+  position: relative;
+  max-height: 50vh;
+  overflow: auto;
+  margin: clamp(4px, 1vh, 12px) 8px 0;
+  padding: 12px 18px 16px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 18px 22px 16px 20px;
+  box-shadow: 4px 5px 0 var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.noscript h2 {
+  margin: 14px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 19px;
+  line-height: 1.2;
+}
+
+.noscript ul {
+  margin: 0;
+  padding-left: 1.3em;
+  list-style: disc;
+}
+
+.noscript li {
+  margin: 0 0 5px;
+}
+
+.noscript p {
+  margin: 8px 0 0;
+}
+
+.noscript .noscriptLinks {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+}
+
 /* --------------------------------------------------------------- overlays */
 
 .overlay {
@@ -136,7 +287,8 @@
   opacity: 1;
 }
 
-.signs {
+.signs,
+.contact {
   display: contents;
 }
 
@@ -209,8 +361,7 @@
   align-items: center;
   gap: 12px;
   padding: 16px 16px 14px 20px;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.35) 0 4px, transparent 4px),
+  background: linear-gradient(rgba(255, 255, 255, 0.35) 0 4px, transparent 4px),
     var(--card);
 }
 
@@ -222,8 +373,13 @@
   right: 0;
   top: 100%;
   height: 14px;
-  background: radial-gradient(circle at 50% 0, var(--card) 0 9px, var(--ink) 9.5px 12px, transparent 12.5px) 50% 0 /
-    24px 14px repeat-x;
+  background: radial-gradient(
+      circle at 50% 0,
+      var(--card) 0 9px,
+      var(--ink) 9.5px 12px,
+      transparent 12.5px
+    )
+    50% 0 / 24px 14px repeat-x;
   pointer-events: none;
 }
 
@@ -324,11 +480,18 @@
   line-height: 1.5;
   /* scroll shadows: only show when there's more to scroll to */
   background:
-    linear-gradient(var(--paper) 30%, rgba(255, 250, 240, 0)) center top / 100% 36px no-repeat local,
-    linear-gradient(rgba(255, 250, 240, 0), var(--paper) 70%) center bottom / 100% 36px no-repeat local,
-    radial-gradient(farthest-side at 50% 0, rgba(35, 29, 59, 0.2), transparent) center top / 100% 12px no-repeat scroll,
-    radial-gradient(farthest-side at 50% 100%, rgba(35, 29, 59, 0.2), transparent) center bottom / 100% 12px
-      no-repeat scroll,
+    linear-gradient(var(--paper) 30%, rgba(255, 250, 240, 0)) center top / 100%
+      36px no-repeat local,
+    linear-gradient(rgba(255, 250, 240, 0), var(--paper) 70%) center bottom /
+      100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(35, 29, 59, 0.2), transparent)
+      center top / 100% 12px no-repeat scroll,
+    radial-gradient(
+        farthest-side at 50% 100%,
+        rgba(35, 29, 59, 0.2),
+        transparent
+      )
+      center bottom / 100% 12px no-repeat scroll,
     var(--paper);
 }
 
@@ -364,6 +527,21 @@
   text-decoration-thickness: 2px;
 }
 
+/* Bigger tap targets with nothing moving: inline padding doesn't change the
+   line boxes (the negative margin cancels it sideways), and the hover tint is
+   clipped back to the text. Item pitch is ~33px, so neighbours don't meet. */
+.cardBody li a,
+.footer a {
+  padding: 7px 4px;
+  margin: 0 -4px;
+  background-clip: content-box;
+}
+
+.cardBody li a:focus-visible,
+.footer a:focus-visible {
+  outline-offset: 0;
+}
+
 .cardBody p {
   margin: 1.1em 0 0;
   line-height: 1.5;
@@ -378,47 +556,52 @@
   opacity: 0.85;
 }
 
-/* Talk / Podcast badges: restyled as little stickers */
-.cardBody span[style*='var(--pink)'] {
+/* Talk / Podcast badges, as little stickers */
+.badge {
   display: inline-block;
   margin-left: 6px;
-  padding: 0 7px 1px !important;
+  padding: 0 7px 1px;
+  background-color: var(--pink);
   border: 2px solid var(--ink);
-  border-radius: 999px !important;
-  color: var(--ink) !important;
+  border-radius: 999px;
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 11px !important;
-  font-weight: 400 !important;
+  font-size: 11px;
+  font-weight: 400;
   line-height: 1.4;
+  text-transform: lowercase;
   vertical-align: 1px;
   white-space: nowrap;
   transform: rotate(-3deg);
 }
 
-/* The List component's "More…" expander, as a chunky pill button */
-.cardBody li[style*='list-style'] {
+/* the List's "More…" expander, as a chunky pill button */
+.cardBody li:has(> .more) {
   padding-left: 0;
   margin-top: 2px;
 }
 
-.cardBody li[style*='list-style']::before {
+.cardBody li:has(> .more)::before {
   content: none;
 }
 
-.cardBody li[style*='list-style'] > span {
+.more {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   box-sizing: border-box;
   min-height: 44px;
+  margin: 0;
   padding: 6px 18px 7px;
   background: var(--card);
   border: 2.5px solid var(--ink);
   border-radius: 999px;
   box-shadow: 2px 3px 0 var(--ink);
+  color: var(--ink);
   font-family: var(--font-display);
   font-size: 15px;
   line-height: 1;
+  cursor: pointer;
   user-select: none;
   transition:
     transform 0.2s cubic-bezier(0.3, 1.7, 0.5, 1),
@@ -427,7 +610,7 @@
 }
 
 /* a drawn chevron, so screen readers don't announce a glyph */
-.cardBody li[style*='list-style'] > span::after {
+.more::after {
   content: '';
   width: 7px;
   height: 7px;
@@ -437,22 +620,22 @@
   transform: rotate(45deg);
 }
 
-.cardBody li[style*='list-style'] > span:hover {
+.more:hover {
   transform: translateY(-2px) rotate(-1.5deg);
   box-shadow: 3px 5px 0 var(--ink);
 }
 
-.cardBody li[style*='list-style'] > span:active {
+.more:active {
   transform: translate(2px, 3px);
   box-shadow: 0 0 0 var(--ink);
   transition-duration: 0.06s;
 }
 
-.cardBody li[style*='list-style'] > span:focus {
+.more:focus {
   outline: none;
 }
 
-.cardBody li[style*='list-style'] > span:focus-visible {
+.more:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
   box-shadow:
@@ -476,6 +659,83 @@
   font-size: 11px;
   line-height: 1.6;
   text-align: right;
+}
+
+/* "Pause motion" toggle: a little round button at the end of the footer
+   (wide screens show just the icon; phones give it its own line) */
+.motion {
+  white-space: nowrap;
+}
+
+.pause {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  /* sits in the text line without making it taller */
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 24px target around the 20px badge */
+.pause::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+.pause svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  fill: var(--ink);
+}
+
+.pause[aria-pressed='true'] svg {
+  background: var(--ink);
+  fill: var(--paper);
+}
+
+@media (hover: hover) {
+  .pause:hover svg {
+    background: var(--link-hover);
+  }
+
+  .pause[aria-pressed='true']:hover svg {
+    background: var(--ink);
+  }
+}
+
+.pause:focus {
+  outline: none;
+}
+
+.pause:focus-visible svg {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* the label is for screen readers on wide screens, visible on phones */
+.pauseText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ------------------------------------------------------------- phones */
@@ -530,12 +790,12 @@
     font-size: 14.5px;
   }
 
-  /* two short lines in the corner, clear of Mike's sneakers */
+  /* short lines in the corner, clear of Mike's sneakers */
   .footer {
-    right: 6px;
+    right: 4px;
     bottom: max(6px, env(safe-area-inset-bottom));
     max-width: none;
-    padding: 3px 9px 4px;
+    padding: 3px 6px 4px;
     border-width: 1.5px;
     border-radius: 12px;
     font-family: var(--font-body);
@@ -549,8 +809,25 @@
   }
 
   .footer > .sep,
+  .motion > .sep,
   .by {
     display: none;
+  }
+
+  .footer > .motion {
+    margin-top: 3px;
+  }
+
+  .pause {
+    margin: 0;
+  }
+
+  .pauseText {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
   }
 }
 
@@ -563,7 +840,29 @@
   }
 }
 
+/* forced colours drop the cartoon fill, so the outline and drop would bury
+   the letters: plain system text instead */
+@media (forced-colors: active) {
+  .title {
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
+}
+
+/* Pause the scene while a card is open, or when asked to. (The drawings
+   never set the animation shorthand inline, so this always wins.) */
+.street[data-card-open] .scene *,
+.street[data-paused] .scene * {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* nothing moves anyway */
+  .footer > .motion {
+    display: none;
+  }
+
+  .scene,
   .title,
   .card,
   .cardLayer {
@@ -571,26 +870,7 @@
   }
 
   .close,
-  .cardBody li[style*='list-style'] > span {
+  .more {
     transition: none;
-  }
-}
-
-.street :global(.cloud-drift) {
-  animation: drift 18s ease-in-out infinite alternate;
-}
-
-@keyframes drift {
-  from {
-    transform: translateX(-24px);
-  }
-  to {
-    transform: translateX(24px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .street :global(.cloud-drift) {
-    animation: none;
   }
 }

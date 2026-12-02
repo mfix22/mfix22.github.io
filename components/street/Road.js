@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { rand } from './geometry'
 import {
   CURB,
@@ -27,7 +28,7 @@ const n1 = (v) => Math.round(v * 10) / 10
 
 const CURB_H = 0.16 // curb (and sidewalk) height above the asphalt
 
-export function Road({ layout }) {
+export const Road = memo(function Road({ layout }) {
   const { W, H, hy, bands, zNear, zFar, f, camH, lat, houses } = layout
   const prj = layout.project
   const ppu = layout.pxPerUnit
@@ -46,7 +47,8 @@ export function Road({ layout }) {
     ])
   // A tapering ink line running along the street at lateral position x.
   const INKW = 0.034
-  const inkZ = (x, y = 0, z0 = zNear, z1 = zFar, w = INKW) => gq(x - w / 2, x + w / 2, z0, z1, y)
+  const inkZ = (x, y = 0, z0 = zNear, z1 = zFar, w = INKW) =>
+    gq(x - w / 2, x + w / 2, z0, z1, y)
   // A line across the street at depth z, `px` screen pixels thick.
   const across = (x0, x1, z, px, y = 0) => {
     const dz = (px * z * z) / (f * camH)
@@ -57,7 +59,9 @@ export function Road({ layout }) {
     const [cx, cy] = prj(x, y, z)
     const rx = rad * ppu(z)
     const ry = (rad * f * (camH - y)) / (z * z)
-    return `M${n1(cx - rx)},${n1(cy)}a${n1(rx)},${n1(ry)} 0 1 0 ${n1(2 * rx)},0a${n1(rx)},${n1(ry)} 0 1 0 ${n1(-2 * rx)},0Z`
+    return `M${n1(cx - rx)},${n1(cy)}a${n1(rx)},${n1(ry)} 0 1 0 ${n1(
+      2 * rx,
+    )},0a${n1(rx)},${n1(ry)} 0 1 0 ${n1(-2 * rx)},0Z`
   }
   // How deep we bother drawing texture whose features are `size` units apart.
   const zUntil = (size, minPx) => Math.sqrt((f * camH * size) / minPx)
@@ -88,7 +92,15 @@ export function Road({ layout }) {
     const z = zNear + 0.4 + rand(i * 3.7 + 1) * (zTuft - zNear)
     const x = s * (walk + 0.35 + rand(i * 5.3 + 2) * 9 * lat)
     // keep them off the door paths
-    if (houses.some((h) => h.side === s && Math.abs(z - h.doorZ) < 0.8 && Math.abs(x) < Math.abs(h.xInner) + 0.3)) continue
+    if (
+      houses.some(
+        (h) =>
+          h.side === s &&
+          Math.abs(z - h.doorZ) < 0.8 &&
+          Math.abs(x) < Math.abs(h.xInner) + 0.3,
+      )
+    )
+      continue
     const [sx, sy] = prj(x, 0, z)
     const k = 0.22 * ppu(z)
     if (k < 1.2) continue
@@ -98,15 +110,29 @@ export function Road({ layout }) {
         const a = (p / 5) * Math.PI * 2 + i
         const px = sx + Math.cos(a) * rr * 1.1
         const py = sy - k * 0.6 + Math.sin(a) * rr * 0.75
-        daisies += `M${n1(px - rr * 0.7)},${n1(py)}a${n1(rr * 0.7)},${n1(rr * 0.55)} 0 1 0 ${n1(rr * 1.4)},0a${n1(rr * 0.7)},${n1(rr * 0.55)} 0 1 0 ${n1(-rr * 1.4)},0Z`
+        daisies += `M${n1(px - rr * 0.7)},${n1(py)}a${n1(rr * 0.7)},${n1(
+          rr * 0.55,
+        )} 0 1 0 ${n1(rr * 1.4)},0a${n1(rr * 0.7)},${n1(rr * 0.55)} 0 1 0 ${n1(
+          -rr * 1.4,
+        )},0Z`
       }
-      daisyEyes += `M${n1(sx - rr * 0.55)},${n1(sy - k * 0.6)}a${n1(rr * 0.55)},${n1(rr * 0.5)} 0 1 0 ${n1(rr * 1.1)},0a${n1(rr * 0.55)},${n1(rr * 0.5)} 0 1 0 ${n1(-rr * 1.1)},0Z`
+      daisyEyes += `M${n1(sx - rr * 0.55)},${n1(sy - k * 0.6)}a${n1(
+        rr * 0.55,
+      )},${n1(rr * 0.5)} 0 1 0 ${n1(rr * 1.1)},0a${n1(rr * 0.55)},${n1(
+        rr * 0.5,
+      )} 0 1 0 ${n1(-rr * 1.1)},0Z`
     } else {
       // three upright blades, slightly wonky
       const lean = (rand(i + 9) - 0.5) * 0.3 * k
-      tufts += `M${n1(sx - k * 0.32 + lean)},${n1(sy - k * 0.62)}Q${n1(sx - k * 0.12)},${n1(sy - k * 0.15)} ${n1(sx - k * 0.05)},${n1(sy)}`
-      tufts += `M${n1(sx + lean)},${n1(sy - k)}Q${n1(sx - k * 0.04)},${n1(sy - k * 0.4)} ${n1(sx)},${n1(sy)}`
-      tufts += `M${n1(sx + k * 0.34 + lean)},${n1(sy - k * 0.55)}Q${n1(sx + k * 0.12)},${n1(sy - k * 0.12)} ${n1(sx + k * 0.05)},${n1(sy)}`
+      tufts += `M${n1(sx - k * 0.32 + lean)},${n1(sy - k * 0.62)}Q${n1(
+        sx - k * 0.12,
+      )},${n1(sy - k * 0.15)} ${n1(sx - k * 0.05)},${n1(sy)}`
+      tufts += `M${n1(sx + lean)},${n1(sy - k)}Q${n1(sx - k * 0.04)},${n1(
+        sy - k * 0.4,
+      )} ${n1(sx)},${n1(sy)}`
+      tufts += `M${n1(sx + k * 0.34 + lean)},${n1(sy - k * 0.55)}Q${n1(
+        sx + k * 0.12,
+      )},${n1(sy - k * 0.12)} ${n1(sx + k * 0.05)},${n1(sy)}`
     }
   }
 
@@ -122,7 +148,13 @@ export function Road({ layout }) {
   for (const s of [-1, 1]) {
     walkFill += gq(s * curb, s * walk, zNear, zFar, CURB_H)
     for (let z = zNear + 0.6; z < zJoint; z += 1.6) {
-      joints += across(s * curb, s * walk, z, Math.max(0.8, ppu(z) * 0.03), CURB_H)
+      joints += across(
+        s * curb,
+        s * walk,
+        z,
+        Math.max(0.8, ppu(z) * 0.03),
+        CURB_H,
+      )
     }
     curbTop += gq(s * road, s * curb, zNear, zFar, CURB_H)
     const face = poly([
@@ -153,7 +185,9 @@ export function Road({ layout }) {
 
   // ------------------------------------------------------------- asphalt
   // gutters
-  const gutter = gq(-road, -road + 0.32 * lat, zNear, zFar) + gq(road - 0.32 * lat, road, zNear, zFar)
+  const gutter =
+    gq(-road, -road + 0.32 * lat, zNear, zFar) +
+    gq(road - 0.32 * lat, road, zNear, zFar)
 
   // speckles
   let speckLight = ''
@@ -176,8 +210,14 @@ export function Road({ layout }) {
     crackPts.push([x, 0, z])
   }
   const crack =
-    'M' + crackPts.map(pt).join('L') +
-    'M' + pt(crackPts[3]) + 'L' + pt([crackPts[3][0] - 0.45 * lat, 0, crackPts[3][2] + 0.55]) + 'L' + pt([crackPts[3][0] - 0.6 * lat, 0, crackPts[3][2] + 1.1])
+    'M' +
+    crackPts.map(pt).join('L') +
+    'M' +
+    pt(crackPts[3]) +
+    'L' +
+    pt([crackPts[3][0] - 0.45 * lat, 0, crackPts[3][2] + 0.55]) +
+    'L' +
+    pt([crackPts[3][0] - 0.6 * lat, 0, crackPts[3][2] + 1.1])
 
   // a patch of newer asphalt in the right lane
   const patchPts = []
@@ -186,9 +226,14 @@ export function Road({ layout }) {
   const px0 = road * 0.12
   const px1 = road * 0.72
   const cornersP = [
-    [px0, pz0], [(px0 + px1) / 2, pz0 - 0.15], [px1, pz0 + 0.1],
-    [px1 + 0.08, (pz0 + pz1) / 2], [px1, pz1], [(px0 + px1) / 2, pz1 + 0.2],
-    [px0 - 0.05, pz1 - 0.1], [px0 - 0.1, (pz0 + pz1) / 2],
+    [px0, pz0],
+    [(px0 + px1) / 2, pz0 - 0.15],
+    [px1, pz0 + 0.1],
+    [px1 + 0.08, (pz0 + pz1) / 2],
+    [px1, pz1],
+    [(px0 + px1) / 2, pz1 + 0.2],
+    [px0 - 0.05, pz1 - 0.1],
+    [px0 - 0.1, (pz0 + pz1) / 2],
   ]
   cornersP.forEach(([x, z]) => patchPts.push([x, 0, z]))
   const patch = poly(patchPts)
@@ -235,7 +280,13 @@ export function Road({ layout }) {
         pj += 'M' + pt([x0, CURB_H, h.doorZ]) + 'L' + pt([x1, CURB_H, h.doorZ])
       }
     }
-    return { id: h.id, d: gq(xa, xb, z0, z1, CURB_H), pj, sw: layout.stroke(h.doorZ, 0.45), z: h.doorZ }
+    return {
+      id: h.id,
+      d: gq(xa, xb, z0, z1, CURB_H),
+      pj,
+      sw: layout.stroke(h.doorZ, 0.45),
+      z: h.doorZ,
+    }
   })
 
   const sw = (z, k) => layout.stroke(z, k)
@@ -243,21 +294,54 @@ export function Road({ layout }) {
   return (
     <g className="rd-ground">
       <defs>
-        <linearGradient id="rd-grass" gradientUnits="userSpaceOnUse" x1="0" y1={hy} x2="0" y2={H}>
+        <linearGradient
+          id="rd-grass"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          y1={hy}
+          x2="0"
+          y2={H}
+        >
           <stop offset="0" stopColor={farGrass} />
           <stop offset="0.06" stopColor={mix(GRASS, HILLS[1], 0.3)} />
           <stop offset="0.22" stopColor={GRASS} />
           <stop offset="1" stopColor={GRASS} />
         </linearGradient>
       </defs>
-      <rect x="0" y={n1(hy - 0.5)} width={n1(W)} height={n1(H - hy + 0.5)} fill="url(#rd-grass)" />
+      <rect
+        x="0"
+        y={n1(hy - 0.5)}
+        width={n1(W)}
+        height={n1(H - hy + 0.5)}
+        fill="url(#rd-grass)"
+      />
 
       {/* lawns */}
       <path d={stripes} fill={shade(GRASS, 0.12)} opacity="0.45" />
       {/* the far edge of the world, under the hills */}
-      <path d={`M0,${n1(hy)}H${n1(W)}`} stroke={INK} strokeWidth="1.4" opacity="0.7" />
-      {tufts && <path d={tufts} fill="none" stroke={GRASS_SHADE} strokeWidth={sw(6, 0.6)} strokeLinecap="round" />}
-      {daisies && <path d={daisies} fill="#ffffff" stroke={INK} strokeWidth={sw(8, 0.18)} />}
+      <path
+        d={`M0,${n1(hy)}H${n1(W)}`}
+        stroke={INK}
+        strokeWidth="1.4"
+        opacity="0.7"
+      />
+      {tufts && (
+        <path
+          d={tufts}
+          fill="none"
+          stroke={GRASS_SHADE}
+          strokeWidth={sw(6, 0.6)}
+          strokeLinecap="round"
+        />
+      )}
+      {daisies && (
+        <path
+          d={daisies}
+          fill="#ffffff"
+          stroke={INK}
+          strokeWidth={sw(8, 0.18)}
+        />
+      )}
       {daisyEyes && <path d={daisyEyes} fill={LANE} />}
 
       {/* sidewalks and curbs */}
@@ -273,15 +357,47 @@ export function Road({ layout }) {
       <path d={gutter} fill={ROAD_SHADE} />
       {speckDark && <path d={speckDark} fill={ROAD_SHADE} />}
       {speckLight && <path d={speckLight} fill={shade(ROAD, 0.16)} />}
-      <path d={patch} fill={shade(ROAD, -0.07)} stroke={shade(ROAD, -0.3)} strokeWidth={sw(23, 0.45)} strokeLinejoin="round" />
-      <path d={crack} fill="none" stroke={INK} strokeWidth={sw(8, 0.38)} strokeLinecap="round" strokeLinejoin="round" opacity="0.5" />
-      <path d={ellipse(mhX, mhZ, mhR)} fill={shade(ROAD, -0.2)} stroke={INK} strokeWidth={sw(mhZ, 0.5)} />
+      <path
+        d={patch}
+        fill={shade(ROAD, -0.07)}
+        stroke={shade(ROAD, -0.3)}
+        strokeWidth={sw(23, 0.45)}
+        strokeLinejoin="round"
+      />
+      <path
+        d={crack}
+        fill="none"
+        stroke={INK}
+        strokeWidth={sw(8, 0.38)}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.5"
+      />
+      <path
+        d={ellipse(mhX, mhZ, mhR)}
+        fill={shade(ROAD, -0.2)}
+        stroke={INK}
+        strokeWidth={sw(mhZ, 0.5)}
+      />
       <path d={ellipse(mhX, mhZ, mhR * 0.8)} fill={shade(ROAD, -0.06)} />
-      <path d={mhLines} fill="none" stroke={shade(ROAD, -0.3)} strokeWidth={sw(mhZ, 0.4)} strokeLinecap="round" />
+      <path
+        d={mhLines}
+        fill="none"
+        stroke={shade(ROAD, -0.3)}
+        strokeWidth={sw(mhZ, 0.4)}
+        strokeLinecap="round"
+      />
 
       {dashFar && <path d={dashFar} fill={LANE} />}
       {dashNear.map(({ z, d }) => (
-        <path key={z} d={d} fill={LANE} stroke={INK} strokeWidth={sw(z + 1.6, 0.32)} strokeLinejoin="round" />
+        <path
+          key={z}
+          d={d}
+          fill={LANE}
+          stroke={INK}
+          strokeWidth={sw(z + 1.6, 0.32)}
+          strokeLinejoin="round"
+        />
       ))}
 
       <path d={inks} fill={INK} />
@@ -289,10 +405,24 @@ export function Road({ layout }) {
       {/* paths up to the front doors */}
       {paths.map((p) => (
         <g key={p.id}>
-          <path d={p.d} fill={PATH} stroke={INK} strokeWidth={p.sw} strokeLinejoin="round" />
-          {p.pj && <path d={p.pj} fill="none" stroke={shade(PATH, -0.22)} strokeWidth={p.sw * 0.8} strokeLinecap="round" />}
+          <path
+            d={p.d}
+            fill={PATH}
+            stroke={INK}
+            strokeWidth={p.sw}
+            strokeLinejoin="round"
+          />
+          {p.pj && (
+            <path
+              d={p.pj}
+              fill="none"
+              stroke={shade(PATH, -0.22)}
+              strokeWidth={p.sw * 0.8}
+              strokeLinecap="round"
+            />
+          )}
         </g>
       ))}
     </g>
   )
-}
+})

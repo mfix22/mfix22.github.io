@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { rand } from './geometry'
 import { INK, LEAF, LEAF_LIGHT, LEAF_SHADE, TRUNK, mix, shade } from './palette'
 
@@ -68,12 +69,17 @@ const VARIANTS = [
     fork: 0.34,
     spread: 0.19,
     width: 0.42,
-    colors: { base: '#ffa8d2', light: '#ffd6ea', shade: shade('#ffa8d2', -0.24) },
+    colors: {
+      base: '#ffa8d2',
+      light: '#ffd6ea',
+      shade: shade('#ffa8d2', -0.24),
+    },
     flowers: true,
   },
 ]
 
-const CSS = `
+// Emitted once per scene by Sky (inside its <style>).
+export const TREE_CSS = `
 .tr-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: tr-sway 5s ease-in-out infinite alternate; }
 @keyframes tr-sway { from { transform: rotate(-0.9deg); } to { transform: rotate(0.9deg); } }
 @media (prefers-reduced-motion: reduce) { .tr-sway { animation: none; } }
@@ -91,7 +97,9 @@ function trunkPath(h, v, b) {
     `Q${n1(-sp * 0.55)},${n1(fy - 0.06 * h)} ${n1(-sp)},${n1(by)}`,
     `L${n1(-sp + b * 0.95)},${n1(by - b * 0.3)}`,
     `Q${n1(-sp * 0.3)},${n1(fy - 0.08 * h)} 0,${n1(fy - 0.07 * h)}`,
-    `Q${n1(sp * 0.3)},${n1(fy - 0.08 * h)} ${n1(sp - b * 0.95)},${n1(by - b * 0.3)}`,
+    `Q${n1(sp * 0.3)},${n1(fy - 0.08 * h)} ${n1(sp - b * 0.95)},${n1(
+      by - b * 0.3,
+    )}`,
     `L${n1(sp)},${n1(by)}`,
     `Q${n1(sp * 0.55)},${n1(fy - 0.06 * h)} ${n1(top)},${n1(fy)}`,
     `L${n1(b)},${n1(-0.06 * h)}`,
@@ -99,7 +107,7 @@ function trunkPath(h, v, b) {
   ].join(' ')
 }
 
-export function Tree({ layout, tree }) {
+export const Tree = memo(function Tree({ layout, tree }) {
   const [x, y] = layout.project(tree.x, 0, tree.z)
   const s = layout.pxPerUnit(tree.z)
   const h = tree.height * s
@@ -109,11 +117,9 @@ export function Tree({ layout, tree }) {
   const lod = h > 150 ? 2 : h > 46 ? 1 : 0
   const seed = tree.seed || 0
   const flip = rand(seed + 41) > 0.5 ? -1 : 1 // mirror some trees so they don't look cloned
-  const lobes = (lod === 0 ? v.far.map((i) => v.lobes[i]) : v.lobes).map(([lx, ly, lr]) => [
-    lx * h * flip,
-    ly * h,
-    lr * h,
-  ])
+  const lobes = (lod === 0 ? v.far.map((i) => v.lobes[i]) : v.lobes).map(
+    ([lx, ly, lr]) => [lx * h * flip, ly * h, lr * h],
+  )
   const { base, light, shade: dark } = v.colors
   const b = (tree.variant === 1 ? 0.04 : 0.05) * h
 
@@ -138,13 +144,21 @@ export function Tree({ layout, tree }) {
         />
       ) : (
         <>
-          <path d={trunkPath(h, v, b)} fill={TRUNK} stroke={INK} strokeWidth={n1(sw)} strokeLinejoin="round" />
           <path
-            d={`M${n1(-b * 1.45)},${n1(-sw * 0.5)} Q${n1(-b * 0.9)},${n1(-0.02 * h)} ${n1(-b * 0.9)},${n1(
-              -0.07 * h,
-            )} L${n1(-b * 0.55)},${n1(-v.fork * h + sw)} L${n1(-b * 0.1)},${n1(-v.fork * h + sw)} L${n1(
-              -b * 0.25,
-            )},${n1(-sw * 0.5)} Z`}
+            d={trunkPath(h, v, b)}
+            fill={TRUNK}
+            stroke={INK}
+            strokeWidth={n1(sw)}
+            strokeLinejoin="round"
+          />
+          <path
+            d={`M${n1(-b * 1.45)},${n1(-sw * 0.5)} Q${n1(-b * 0.9)},${n1(
+              -0.02 * h,
+            )} ${n1(-b * 0.9)},${n1(-0.07 * h)} L${n1(-b * 0.55)},${n1(
+              -v.fork * h + sw,
+            )} L${n1(-b * 0.1)},${n1(-v.fork * h + sw)} L${n1(-b * 0.25)},${n1(
+              -sw * 0.5,
+            )} Z`}
             fill={shade(TRUNK, -0.32)}
           />
         </>
@@ -161,7 +175,12 @@ export function Tree({ layout, tree }) {
       </g>
       <g fill={base}>
         {lobes.map(([lx, ly, lr], i) => (
-          <circle key={i} cx={n1(lx + lr * 0.09)} cy={n1(ly - lr * 0.13)} r={n1(lr * 0.81)} />
+          <circle
+            key={i}
+            cx={n1(lx + lr * 0.09)}
+            cy={n1(ly - lr * 0.13)}
+            r={n1(lr * 0.81)}
+          />
         ))}
       </g>
       {lod > 0 && (
@@ -173,13 +192,20 @@ export function Tree({ layout, tree }) {
               cy={n1(ly - lr * 0.32)}
               rx={n1(lr * 0.36)}
               ry={n1(lr * 0.26)}
-              transform={`rotate(-28 ${n1(lx + lr * 0.28)} ${n1(ly - lr * 0.32)})`}
+              transform={`rotate(-28 ${n1(lx + lr * 0.28)} ${n1(
+                ly - lr * 0.32,
+              )})`}
             />
           ))}
         </g>
       )}
       {lod === 2 && (
-        <g stroke={INK} strokeWidth={n1(sw * 0.55)} strokeLinecap="round" opacity="0.5">
+        <g
+          stroke={INK}
+          strokeWidth={n1(sw * 0.55)}
+          strokeLinecap="round"
+          opacity="0.5"
+        >
           {lobes
             .filter(([lx, ly]) => lx < 0 && ly > -0.7 * h)
             .slice(0, 2)
@@ -227,21 +253,18 @@ export function Tree({ layout, tree }) {
         />
       )}
       {sway ? (
-        <>
-          <style>{CSS}</style>
-          <g
-            className="tr-sway"
-            style={{
-              animationDuration: `${(4.2 + rand(seed + 5) * 2.4).toFixed(2)}s`,
-              animationDelay: `${(-rand(seed + 6) * 5).toFixed(2)}s`,
-            }}
-          >
-            {body}
-          </g>
-        </>
+        <g
+          className="tr-sway"
+          style={{
+            animationDuration: `${(4.2 + rand(seed + 5) * 2.4).toFixed(2)}s`,
+            animationDelay: `${(-rand(seed + 6) * 5).toFixed(2)}s`,
+          }}
+        >
+          {body}
+        </g>
       ) : (
         body
       )}
     </g>
   )
-}
+})

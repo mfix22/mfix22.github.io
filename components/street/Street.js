@@ -1,11 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { unstable_batchedUpdates as batch } from 'react-dom'
+import Head from 'next/head'
 import { renderers } from '@markdoc/markdoc'
 
 import { Badge } from '../Badge'
 import { Link } from '../Link'
 import { List } from '../List'
 import { CloudPanel } from './CloudPanel'
-import { fragment, splitContent } from './content'
+import { fragment, splitContent, textOf } from './content'
 import { DEFAULT_W, H, makeLayout } from './geometry'
 import { Mailbox, Signpost, StreetSign, YardSign } from './Overlays'
 import { Scene } from './Scene'
@@ -13,14 +22,86 @@ import { SectionCard } from './SectionCard'
 import { useSize } from './useSize'
 import styles from './Street.module.css'
 
-const components = { Link, List, Badge }
-const render = (nodes) => renderers.react(fragment(nodes), React, { components })
+// Markdoc tags, styled for the cards: More… as a pill, badges as stickers.
+function CardList(props) {
+  return <List {...props} moreClassName={styles.more} />
+}
+function CardBadge(props) {
+  return <Badge {...props} className={styles.badge} />
+}
+const components = { Link, List: CardList, Badge: CardBadge }
+const render = (nodes) =>
+  renderers.react(fragment(nodes), React, { components })
+
+// Without JavaScript there are no cards, so the fallback lists every item
+// (no "More…" toggle that couldn't be pressed).
+function AllItems({ children }) {
+  return <ul>{children}</ul>
+}
+const renderAll = (nodes) =>
+  renderers.react(fragment(nodes), React, {
+    components: { ...components, List: AllItems },
+  })
+
+// The intro as plain text, cut on a word boundary for <meta name="description">.
+function describe(nodes, max = 155) {
+  const text = textOf(nodes).replace(/\s+/g, ' ').trim()
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,.;:–—-]+$/, '')}…`
+}
 
 // Bump the version to replay the "the houses open!" hint for everyone.
 const HINT_KEY = 'mikefix:street-hint:v1'
+// Remembers the footer's "Pause motion" toggle.
+const PAUSE_KEY = 'mikefix:street-paused'
 
-// House numbers match the plates painted on the houses (odd on the left).
-const houseNumber = (h) => (h.side < 0 ? 11 + h.index * 2 : 12 + h.index * 2)
+// Layout effects warn during server rendering; fall back to a plain effect there.
+const useIsoLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect
+
+const BOX_EDGES = ['left', 'top', 'right', 'bottom']
+const NONE = []
+
+// The title rests tilted by this much about its bottom-left corner (.title in
+// Street.module.css). Its tilted corners poke out of the intro's layout box,
+// so they're added analytically rather than read back mid entry animation.
+const TITLE_TILT = (-2.5 * Math.PI) / 180
+
+// The intro's box (title + cloud) in CSS px relative to `host`.
+function introRect(el, host) {
+  const a = el.getBoundingClientRect()
+  const b = host.getBoundingClientRect()
+  const box = {
+    left: a.left - b.left,
+    top: a.top - b.top,
+    right: a.right - b.left,
+    bottom: a.bottom - b.top,
+  }
+  const title = el.querySelector('h1')
+  if (title && title.offsetParent === el) {
+    const x0 = box.left + title.offsetLeft
+    const y0 = box.top + title.offsetTop + title.offsetHeight
+    const w = title.offsetWidth
+    const h = title.offsetHeight
+    const sin = Math.sin(TITLE_TILT)
+    const cos = Math.cos(TITLE_TILT)
+    for (const [x, y] of [
+      [0, 0],
+      [w, 0],
+      [0, -h],
+      [w, -h],
+    ]) {
+      const px = x0 + x * cos - y * sin
+      const py = y0 + x * sin + y * cos
+      box.left = Math.min(box.left, px)
+      box.right = Math.max(box.right, px)
+      box.top = Math.min(box.top, py)
+      box.bottom = Math.max(box.bottom, py)
+    }
+  }
+  return box
+}
 
 // Lamp posts that stand nearer to the camera than a house's yard sign, in CSS
 // px, so the sign can step out from behind them (HTML always draws on top).
@@ -32,41 +113,145 @@ function lampsInFront(layout, house, scale) {
       const [, top] = layout.project(l.x, l.height, l.z)
       const s = layout.pxPerUnit(l.z)
       const half = Math.max(1.2, 0.11 * s) / 2 + layout.stroke(l.z, 0.85) * 1.5
-      return { x: x * scale, bottom: bottom * scale, top: top * scale, half: half * scale }
+      return {
+        x: x * scale,
+        bottom: bottom * scale,
+        top: top * scale,
+        half: half * scale,
+      }
     })
 }
 
-// Mike's footprint on screen (CSS px). He's drawn in a 300 × 700 box with his
-// feet at the bottom; allow for swinging arms and a coffee cup.
+// Mike's footprint on screen (CSS px): his measured box (geometry.js, covering
+// the whole walk cycle and the peace sign) plus a little breathing room.
+const MIKE_PAD = 4
+
 function mikeBox(layout, scale) {
-  const { x, y, height } = layout.mike
+  const { x, y, height, box } = layout.mike
   return {
-    left: (x - height * 0.19) * scale,
-    right: (x + height * 0.19) * scale,
-    top: (y - height) * scale,
+    left: (x + box.left * height) * scale - MIKE_PAD,
+    right: (x + box.right * height) * scale + MIKE_PAD,
+    top: (y + box.top * height) * scale - MIKE_PAD,
     bottom: y * scale,
   }
+}
+
+// The patch of curb just behind the street sign where the hydrant and its cat
+// sit (Props.js puts them ~2.4m behind it), as a CSS px rect the sign's
+// blades keep clear of.
+function curbPropsBox(layout, scale) {
+  const at = layout.streetSign
+  if (!at) return null
+  const x0 = layout.bands.curb
+  const x1 = layout.bands.curb + 1.4 * layout.lat
+  const box = {
+    left: Infinity,
+    right: -Infinity,
+    top: Infinity,
+    bottom: -Infinity,
+  }
+  for (const x of [x0, x1]) {
+    for (const z of [at.z + 1.7, at.z + 3.1]) {
+      for (const y of [0, 0.8]) {
+        const [sx, sy] = layout.project(x, y, z)
+        box.left = Math.min(box.left, sx * scale)
+        box.right = Math.max(box.right, sx * scale)
+        box.top = Math.min(box.top, sy * scale)
+        box.bottom = Math.max(box.bottom, sy * scale)
+      }
+    }
+  }
+  return box
 }
 
 // The homepage: Mike walking down a sunny street. Each `##` section of
 // pages/index.md lives in one of the houses.
 export function Street({ markdoc }) {
   const { frontmatter = {}, content } = markdoc
-  const { intro, socials, sections, mailto } = useMemo(() => splitContent(content), [content])
-  const indexed = useMemo(() => sections.map((s, index) => ({ ...s, index })), [sections])
+  const { intro, socials, sections, mailto } = useMemo(
+    () => splitContent(content),
+    [content],
+  )
+  const indexed = useMemo(
+    () => sections.map((s, index) => ({ ...s, index })),
+    [sections],
+  )
 
   const [ref, size] = useSize()
-  const W = size && size.h > 0 ? Math.max(380, (size.w / size.h) * H) : DEFAULT_W
-  const layout = useMemo(() => makeLayout(W, indexed.length), [W, indexed.length])
+  const W =
+    size && size.h > 0 ? Math.max(380, (size.w / size.h) * H) : DEFAULT_W
+  const layout = useMemo(
+    () => makeLayout(W, indexed.length),
+    [W, indexed.length],
+  )
   const scale = size ? size.h / H : null
-  const interactiveHouses = useMemo(() => layout.houses.filter((h) => h.section != null), [layout])
-  const mike = useMemo(() => (scale ? mikeBox(layout, scale) : null), [layout, scale])
-  // things a yard sign shouldn't sit on top of: nearer lamp posts, and Mike
-  const avoid = useMemo(() => {
-    if (!scale) return {}
-    const him = { x: (mike.left + mike.right) / 2, half: (mike.right - mike.left) / 2, top: mike.top, bottom: mike.bottom }
-    return Object.fromEntries(interactiveHouses.map((h) => [h.id, [...lampsInFront(layout, h, scale), him]]))
-  }, [layout, interactiveHouses, scale, mike])
+  // the houses that open, in section order
+  const interactiveHouses = useMemo(
+    () =>
+      layout.houses
+        .filter((h) => h.section != null)
+        .sort((a, b) => a.section - b.section),
+    [layout],
+  )
+  const mike = useMemo(
+    () => (scale ? mikeBox(layout, scale) : null),
+    [layout, scale],
+  )
+  const curbProps = useMemo(() => {
+    const box = scale ? curbPropsBox(layout, scale) : null
+    return box ? [box] : []
+  }, [layout, scale])
+  const boards = useMemo(
+    () =>
+      interactiveHouses.map((h) => ({ house: h, section: indexed[h.section] })),
+    [interactiveHouses, indexed],
+  )
+  // Yard-sign placement: the nearest sign sets the size the others scale down
+  // from, each gets its depth rank (nearer signs draw on top), the middle of
+  // the sidewalk at its depth (it stays on the lawn side of that) and the lamp
+  // posts standing in front of it.
+  const yard = useMemo(() => {
+    if (!scale || !interactiveHouses.length) return null
+    const nearest = interactiveHouses.reduce((a, b) =>
+      b.sign.z < a.sign.z ? b : a,
+    )
+    const byDepth = interactiveHouses
+      .slice()
+      .sort((a, b) => b.sign.z - a.sign.z)
+    const per = {}
+    for (const h of interactiveHouses) {
+      const mid = (h.side * (layout.bands.curb + layout.bands.sidewalk)) / 2
+      per[h.id] = {
+        layer: byDepth.indexOf(h) + 1,
+        roadX: layout.project(mid, 0, h.sign.z)[0] * scale,
+        lamps: lampsInFront(layout, h, scale),
+      }
+    }
+    return { zNear: nearest.sign.z, nearScale: nearest.sign.scale, per }
+  }, [layout, interactiveHouses, scale])
+  // Where each yard sign ended up (CSS px, board and stakes), as the signs
+  // report it, so the farther ones can keep out from under the nearer ones.
+  const [signBoxes, setSignBoxes] = useState({})
+  const placeSign = useCallback((id, box) => {
+    setSignBoxes((prev) => {
+      const old = prev[id]
+      return old && BOX_EDGES.every((e) => Math.abs(old[e] - box[e]) < 0.5)
+        ? prev
+        : { ...prev, [id]: box }
+    })
+  }, [])
+  const nearerSigns = useMemo(() => {
+    const out = {}
+    if (!yard) return out
+    for (const h of interactiveHouses) {
+      const boxes = interactiveHouses
+        .filter((o) => yard.per[o.id].layer > yard.per[h.id].layer)
+        .map((o) => signBoxes[o.id])
+        .filter(Boolean)
+      out[h.id] = boxes.length ? boxes : NONE
+    }
+    return out
+  }, [yard, interactiveHouses, signBoxes])
 
   const [open, setOpen] = useState(null)
   const [origin, setOrigin] = useState(null)
@@ -81,10 +266,48 @@ export function Street({ markdoc }) {
   const overlayRef = useRef(null)
   const footerRef = useRef(null)
 
+  // Where the title + intro cloud sit, in SVG viewBox units, so the sky can
+  // keep its sun and clouds out from under them. Re-measured when the street
+  // resizes and when the intro itself reflows (e.g. once the fonts load).
+  const [introBox, setIntroBox] = useState(null)
+  useIsoLayoutEffect(() => {
+    const el = introRef.current
+    const host = ref.current
+    if (!el || !host || !size || !(size.h > 0)) return undefined
+    const k = size.h / H
+    const measure = () => {
+      const r = introRect(el, host)
+      const next = {
+        left: r.left / k,
+        top: r.top / k,
+        right: r.right / k,
+        bottom: r.bottom / k,
+      }
+      setIntroBox((prev) =>
+        prev && BOX_EDGES.every((e) => Math.abs(prev[e] - next[e]) < 1)
+          ? prev
+          : next,
+      )
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [size, ref])
+
   // Cards are linkable (#work, #around-the-web, …) and the back button closes them.
   useEffect(() => {
     const sync = () => {
-      const slug = decodeURIComponent(window.location.hash.slice(1))
+      // a hand-typed or truncated #%-escape mustn't take the page down
+      const raw = window.location.hash.slice(1)
+      let slug = raw
+      try {
+        slug = decodeURIComponent(raw)
+      } catch (e) {
+        // not valid percent-encoding: match it as typed
+      }
+      slug = slug.toLowerCase()
       const hit = indexed.find((s) => s.slug === slug)
       setOpen(hit ? hit.index : null)
       if (!hit) pushed.current = false
@@ -96,12 +319,16 @@ export function Street({ markdoc }) {
     return () => window.removeEventListener('hashchange', sync)
   }, [indexed])
 
+  // (React 17 only batches inside its own event handlers, so the hint's
+  // paired updates are batched by hand: one render per step.)
   const stopHint = useCallback(() => {
     if (!hint.current) return
     hint.current.forEach(clearTimeout)
     hint.current = null
-    setNudge(null)
-    setHovered(null)
+    batch(() => {
+      setNudge(null)
+      setHovered(null)
+    })
   }, [])
 
   const hover = useCallback(
@@ -109,7 +336,7 @@ export function Street({ markdoc }) {
       stopHint()
       setHovered(index)
     },
-    [stopHint]
+    [stopHint],
   )
 
   const openSection = useCallback(
@@ -121,17 +348,21 @@ export function Street({ markdoc }) {
       const active = document.activeElement
       // Clicking a house in the picture doesn't focus anything, so fall back
       // to its sign: that's where focus goes back to when the card closes.
-      opener.current = active && active !== document.body && active.focus ? active : trigger
+      opener.current =
+        active && active !== document.body && active.focus ? active : trigger
       const r = trigger && trigger.getBoundingClientRect()
       setOrigin(
         r
-          ? { x: r.left + r.width / 2 - window.innerWidth / 2, y: r.top + r.height / 2 - window.innerHeight / 2 }
-          : null
+          ? {
+              x: r.left + r.width / 2 - window.innerWidth / 2,
+              y: r.top + r.height / 2 - window.innerHeight / 2,
+            }
+          : null,
       )
       pushed.current = true
       window.location.hash = s.slug
     },
-    [indexed, stopHint]
+    [indexed, stopHint],
   )
 
   const close = useCallback(() => {
@@ -139,7 +370,15 @@ export function Street({ markdoc }) {
       pushed.current = false
       window.history.back()
     } else {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      // Drop the hash but keep Next.js's own history state ({ __N, as, key }),
+      // or the router loses track of where it is.
+      const url = window.location.pathname + window.location.search
+      const st = window.history.state
+      window.history.replaceState(
+        st && st.__N ? { ...st, as: url } : st,
+        '',
+        url,
+      )
       setOpen(null)
     }
   }, [])
@@ -148,7 +387,11 @@ export function Street({ markdoc }) {
   // hidden from screen readers). When it closes, focus goes back to whatever
   // opened it, or to the matching sign if the card came from a deep link.
   useEffect(() => {
-    const els = [introRef.current, overlayRef.current, footerRef.current].filter(Boolean)
+    const els = [
+      introRef.current,
+      overlayRef.current,
+      footerRef.current,
+    ].filter(Boolean)
     if (open != null) {
       els.forEach((el) => {
         el.setAttribute('inert', '')
@@ -166,7 +409,8 @@ export function Street({ markdoc }) {
     lastOpen.current = null
     let el = opener.current
     opener.current = null
-    if (!el || !document.body.contains(el)) el = s && document.querySelector(`[aria-controls="card-${s.slug}"]`)
+    if (!el || !document.body.contains(el))
+      el = s && document.querySelector(`[aria-controls="card-${s.slug}"]`)
     if (el && el.focus) el.focus({ preventScroll: true })
   }, [open, indexed])
 
@@ -190,26 +434,36 @@ export function Street({ markdoc }) {
     let seen = false
     try {
       seen = !!window.localStorage.getItem(HINT_KEY)
-      window.localStorage.setItem(HINT_KEY, '1')
     } catch (e) {
       // storage blocked: just show it
     }
-    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduced =
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (seen || reduced || window.location.hash.length > 1) return undefined
-    const order = interactiveHouses.map((h) => h.section).sort((a, b) => a - b)
-    const step = 760
-    const timers = order.map((section, i) =>
-      setTimeout(() => {
+    // only remember it once it actually plays
+    try {
+      window.localStorage.setItem(HINT_KEY, '1')
+    } catch (e) {
+      // storage blocked: it'll play again next time
+    }
+    const show = (section) =>
+      batch(() => {
         setNudge(section)
         setHovered(section)
-      }, 1500 + i * step)
+      })
+    const step = 760
+    const timers = interactiveHouses.map((h, i) =>
+      setTimeout(() => show(h.section), 1500 + i * step),
     )
     timers.push(
-      setTimeout(() => {
-        hint.current = null
-        setNudge(null)
-        setHovered(null)
-      }, 1500 + order.length * step)
+      setTimeout(
+        () => {
+          hint.current = null
+          show(null)
+        },
+        1500 + interactiveHouses.length * step,
+      ),
     )
     hint.current = timers
     const cancel = () => stopHint()
@@ -220,10 +474,54 @@ export function Street({ markdoc }) {
       window.removeEventListener('keydown', cancel)
       stopHint()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready])
+    // (interactiveHouses only changes on resize, which ends the hint anyway)
+  }, [ready, interactiveHouses, stopHint])
+
+  // Crossing the yard-sign / signpost breakpoint swaps every section control
+  // for a new one. Nothing is hovered any more, and if one of them had focus,
+  // focus moves to its replacement rather than falling back to <body>.
+  const lostFocus = useRef(null)
+  const onGone = useCallback((slug) => {
+    lostFocus.current = slug
+  }, [])
+  const navMode = layout.nav
+  const lastNav = useRef(navMode)
+  useEffect(() => {
+    if (lastNav.current === navMode) return
+    lastNav.current = navMode
+    const slug = lostFocus.current
+    lostFocus.current = null
+    if (slug && open == null) {
+      const el = document.querySelector(`[aria-controls="card-${slug}"]`)
+      if (el) el.focus({ preventScroll: true })
+    }
+    // after the focus move, whose onFocus would light the house up again
+    setHovered(null)
+  }, [navMode, open])
+
+  // "Pause motion": stops the scene's animations (as an open card does too).
+  // Read back after hydration so the server and first client render match.
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    try {
+      setPaused(window.localStorage.getItem(PAUSE_KEY) === '1')
+    } catch (e) {
+      // storage blocked: start moving
+    }
+  }, [])
+  const togglePause = useCallback(() => {
+    const next = !paused
+    setPaused(next)
+    try {
+      if (next) window.localStorage.setItem(PAUSE_KEY, '1')
+      else window.localStorage.removeItem(PAUSE_KEY)
+    } catch (e) {
+      // storage blocked: just for this visit
+    }
+  }, [paused])
 
   const peaceTimer = useRef(null)
+  useEffect(() => () => clearTimeout(peaceTimer.current), [])
   const onMike = useCallback(() => {
     setPeace(true)
     clearTimeout(peaceTimer.current)
@@ -231,65 +529,146 @@ export function Street({ markdoc }) {
   }, [])
 
   const year = new Date().getFullYear()
+  const description = useMemo(() => describe(intro), [intro])
+  // Rendered once per content, so hover/hint/peace re-renders reuse them.
+  const introNode = useMemo(() => render(intro), [intro])
+  const bodies = useMemo(() => indexed.map((s) => render(s.nodes)), [indexed])
+  const fullBodies = useMemo(
+    () => indexed.map((s) => renderAll(s.nodes)),
+    [indexed],
+  )
+  // the street sign's links plus the mailbox, for the no-JS panel
+  const elsewhere = useMemo(
+    () => [
+      ...socials.map((l) => ({ ...l, external: true })),
+      ...(mailto ? [{ href: mailto.href, label: 'Say hi' }] : []),
+    ],
+    [socials, mailto],
+  )
 
   return (
-    <div ref={ref} className={styles.street}>
-      <Scene
-        className={styles.scene}
-        layout={layout}
-        hovered={hovered}
-        onHover={hover}
-        onOpen={openSection}
-        peace={peace}
-        onMike={onMike}
-      />
+    <div
+      ref={ref}
+      className={styles.street}
+      data-card-open={open != null ? '' : undefined}
+      data-paused={paused ? '' : undefined}
+    >
+      {/* The scene only mounts once the street has measured itself (never on
+          the server), so it appears once, already laid out for this window;
+          until then the CSS placeholder on .street stands in for it. */}
+      {scale ? (
+        <Scene
+          className={styles.scene}
+          layout={layout}
+          introBox={introBox}
+          hovered={hovered}
+          onHover={hover}
+          onOpen={openSection}
+          peace={peace}
+          onMike={onMike}
+        />
+      ) : null}
 
-      <header ref={introRef} className={styles.intro}>
+      <Head>
+        <meta key="description" name="description" content={description} />
+        <meta key="og:title" property="og:title" content="Mike Fix" />
+      </Head>
+
+      <main ref={introRef} className={styles.intro}>
         <h1 className={styles.title}>{frontmatter.title || 'Mike Fix'}</h1>
-        <CloudPanel>{render(intro)}</CloudPanel>
-      </header>
+        <CloudPanel>{introNode}</CloudPanel>
+        {/* With JavaScript off there are no signs or cards: list everything
+            here instead. (React doesn't hydrate <noscript> children.) */}
+        <noscript>
+          <div className={styles.noscript}>
+            <p className={styles.noscriptLinks}>
+              {elsewhere.map((l, i) => (
+                <React.Fragment key={l.href}>
+                  {i ? ' · ' : null}
+                  <a
+                    href={l.href}
+                    {...(l.external
+                      ? { target: '_blank', rel: 'noreferrer noopener' }
+                      : null)}
+                  >
+                    {l.label}
+                  </a>
+                </React.Fragment>
+              ))}
+            </p>
+            {indexed.map((s) => (
+              <section key={s.slug}>
+                <h2>{s.title}</h2>
+                {fullBodies[s.index]}
+              </section>
+            ))}
+          </div>
+        </noscript>
+      </main>
 
-      <div ref={overlayRef} className={`${styles.overlay} ${scale ? styles.ready : ''}`}>
+      <div
+        ref={overlayRef}
+        className={`${styles.overlay} ${scale ? styles.ready : ''}`}
+      >
         {scale && (
           <>
             {layout.nav === 'yard' ? (
               <nav aria-label="Houses on this street" className={styles.signs}>
-                {interactiveHouses
-                  .slice()
-                  .sort((a, b) => a.section - b.section)
-                  .map((h) => (
-                    <YardSign
-                      key={h.id}
-                      house={h}
-                      section={indexed[h.section]}
-                      scale={scale}
-                      hot={hovered === h.section}
-                      nudge={nudge === h.section}
-                      avoid={avoid[h.id]}
-                      onOpen={openSection}
-                      onHover={hover}
-                    />
-                  ))}
+                {interactiveHouses.map((h) => (
+                  <YardSign
+                    key={h.id}
+                    house={h}
+                    section={indexed[h.section]}
+                    scale={scale}
+                    zNear={yard.zNear}
+                    nearScale={yard.nearScale}
+                    roadX={yard.per[h.id].roadX}
+                    lamps={yard.per[h.id].lamps}
+                    mike={mike}
+                    nearer={nearerSigns[h.id]}
+                    ceilingRef={introRef}
+                    layer={yard.per[h.id].layer}
+                    hot={hovered === h.section}
+                    nudge={nudge === h.section}
+                    onOpen={openSection}
+                    onHover={hover}
+                    onPlace={placeSign}
+                    onGone={onGone}
+                  />
+                ))}
               </nav>
             ) : (
               <Signpost
                 at={layout.signpost}
                 scale={scale}
-                boards={interactiveHouses
-                  .slice()
-                  .sort((a, b) => a.section - b.section)
-                  .map((h) => ({ house: h, section: indexed[h.section] }))}
+                boards={boards}
                 hovered={hovered}
                 nudge={nudge}
                 onOpen={openSection}
                 onHover={hover}
+                onGone={onGone}
                 mail={mailto}
                 mike={mike}
                 ceilingRef={introRef}
+                floorRef={footerRef}
               />
             )}
-            <StreetSign at={layout.streetSign} scale={scale} links={socials} mike={mike} ceilingRef={introRef} />
-            <Mailbox at={layout.mailbox} scale={scale} mail={mailto} />
+            <StreetSign
+              at={layout.streetSign}
+              scale={scale}
+              pole={layout.nav === 'yard' ? 84 : 96}
+              maxK={layout.nav === 'yard' ? 1.15 : 0.96}
+              links={socials}
+              mike={mike}
+              obstacles={curbProps}
+              ceilingRef={introRef}
+              floorRef={footerRef}
+            />
+            {layout.mailbox && mailto ? (
+              <nav aria-label="Contact" className={styles.contact}>
+                <Mailbox at={layout.mailbox} scale={scale} mail={mailto} />
+              </nav>
+            ) : null}
           </>
         )}
       </div>
@@ -302,12 +681,12 @@ export function Street({ markdoc }) {
             id={`card-${s.slug}`}
             title={s.title}
             color={house ? house.colors.sign : '#ffd84d'}
-            number={house ? houseNumber(house) : null}
+            number={house ? house.number : null}
             origin={origin}
             open={open === s.index}
             onClose={close}
           >
-            {render(s.nodes)}
+            {bodies[s.index]}
           </SectionCard>
         )
       })}
@@ -319,6 +698,24 @@ export function Street({ markdoc }) {
           <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> ·{' '}
           <span className={styles.by}>powered by </span>
           <Link href="https://markdoc.dev">Markdoc</Link>
+        </span>
+        <span className={styles.motion}>
+          <span className={styles.sep}> · </span>
+          <button
+            type="button"
+            className={styles.pause}
+            aria-pressed={paused}
+            onClick={togglePause}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              {paused ? (
+                <path d="M7,5 L15,10 L7,15 Z" />
+              ) : (
+                <path d="M6,5 H9 V15 H6 Z M11,5 H14 V15 H11 Z" />
+              )}
+            </svg>
+            <span className={styles.pauseText}>Pause motion</span>
+          </button>
         </span>
       </footer>
     </div>

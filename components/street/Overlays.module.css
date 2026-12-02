@@ -25,6 +25,8 @@
   --sign: #ffd84d;
   --tilt: 0deg;
   --dx: 0px;
+  /* taller stakes, to stand clear of a nearer sign (Overlays.js) */
+  --lift: 0px;
   --bw: calc(2px + var(--k) * 1.4px);
   position: absolute;
   transform: translate(calc(-50% + var(--dx)), -100%);
@@ -33,7 +35,7 @@
   align-items: center;
   isolation: isolate;
   width: max-content;
-  padding: 0 0 calc(var(--k) * 30px);
+  padding: 0 0 calc(var(--k) * 30px + var(--lift));
   margin: 0;
   border: 0;
   background: none;
@@ -60,17 +62,29 @@
 
 .signBoard {
   position: relative;
-  display: block;
+  display: grid;
+  align-content: center;
   box-sizing: border-box;
-  min-width: 48px;
+  /* a one-word board still reads as a plank, not a tag (and still out-sizes
+     the farther, two-line boards, so the signs recede with the street) */
+  min-width: calc(var(--k) * 140px);
   max-width: calc(var(--k) * 152px);
+  min-height: calc(var(--k) * 58px);
   padding: calc(var(--k) * 7px) calc(var(--k) * 15px) calc(var(--k) * 8px);
   background:
     /* nail heads near each stake */
-    radial-gradient(circle at calc(var(--k) * 8px) 50%, rgba(35, 29, 59, 0.6) 0 1.5px, transparent 2.1px),
-    radial-gradient(circle at calc(100% - var(--k) * 8px) 50%, rgba(35, 29, 59, 0.6) 0 1.5px, transparent 2.1px),
+    radial-gradient(
+      circle at calc(var(--k) * 8px) 50%,
+      rgba(35, 29, 59, 0.6) 0 1.5px,
+      transparent 2.1px
+    ),
+    radial-gradient(
+      circle at calc(100% - var(--k) * 8px) 50%,
+      rgba(35, 29, 59, 0.6) 0 1.5px,
+      transparent 2.1px
+    ),
     /* sun catching the top edge of the plank */
-    linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px),
+      linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px),
     var(--sign);
   border: var(--bw) solid var(--ink);
   border-radius: 9px 12px 8px 11px / 11px 8px 12px 9px;
@@ -88,7 +102,7 @@
 .signText {
   display: block;
   font-family: var(--font-display);
-  font-size: calc(var(--k) * 16px);
+  font-size: max(12px, calc(var(--k) * 16px));
   line-height: 1.12;
   text-align: center;
   text-wrap: balance;
@@ -193,17 +207,22 @@
   --wood: #b07a4f;
   --wood-shade: #8a5a39;
   --k: 1;
+  --s: 1;
+  --post: 46px;
   --dx: 0px;
   --lift: 0px;
+  --drop: 0px;
   --avail: 9999px;
+  --off: calc(var(--k) * 26px);
   position: absolute;
-  transform: translate(-50%, -100%);
+  transform: translate(-50%, calc(-100% + var(--drop)));
   display: flex;
   flex-direction: column;
   align-items: center;
   isolation: isolate;
   width: max-content;
-  padding-bottom: calc(var(--k) * 46px + var(--lift));
+  /* --post is the pole length from JS (usePoleFit uses the same number) */
+  padding-bottom: calc(var(--post) + var(--lift));
   /* only the boards themselves take clicks, not the box around the post */
   pointer-events: none;
 }
@@ -266,11 +285,11 @@
 
 /* offset each board toward the side its house is on */
 .signpost li.toRight {
-  padding-left: calc(var(--k) * 26px);
+  padding-left: var(--off);
 }
 
 .signpost li.toLeft {
-  padding-right: calc(var(--k) * 26px);
+  padding-right: var(--off);
 }
 
 /* Arrow-shaped boards: the clip-path cuts the arrow, the stacked drop-shadows
@@ -285,14 +304,15 @@
   padding: 3px 0;
   margin: 0;
   border: 0;
-  background: none !important;
+  background: none;
   font: inherit;
-  color: var(--ink) !important;
-  text-decoration: none !important;
+  color: var(--ink);
+  text-decoration: none;
   cursor: pointer;
   pointer-events: auto;
-  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink)) drop-shadow(0 2.5px 0 var(--ink))
-    drop-shadow(0 -2.5px 0 var(--ink)) drop-shadow(3px 4px 0 var(--ink));
+  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
+    drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
+    drop-shadow(3px 4px 0 var(--ink));
   transform: rotate(var(--tilt));
   transition: transform 0.22s cubic-bezier(0.3, 1.7, 0.5, 1);
   touch-action: manipulation;
@@ -304,11 +324,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 38px;
-  min-width: min(calc(var(--k) * 132px), calc(var(--avail) - var(--k) * 26px));
-  max-width: min(calc(var(--k) * 186px), calc(var(--avail) - var(--k) * 26px));
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px calc(100% - 5px), rgba(43, 36, 88, 0.14) calc(100% - 5px)),
+  min-height: calc(var(--s) * 38px);
+  min-width: min(calc(var(--k) * 132px), calc(var(--avail) - var(--off)));
+  max-width: min(calc(var(--k) * 186px), calc(var(--avail) - var(--off)));
+  background: linear-gradient(
+      rgba(255, 255, 255, 0.45) 0 3px,
+      transparent 3px calc(100% - 5px),
+      rgba(43, 36, 88, 0.14) calc(100% - 5px)
+    ),
     var(--sign);
   font-family: var(--font-display);
   font-size: calc(var(--k) * 15px);
@@ -320,19 +343,49 @@
 
 .toRight .boardFace {
   padding: 5px calc(var(--a) + 9px) 5px 13px;
-  clip-path: polygon(0 2px, calc(100% - var(--a)) 0, 100% 50%, calc(100% - var(--a)) 100%, 0 calc(100% - 1px));
+  clip-path: polygon(
+    0 2px,
+    calc(100% - var(--a)) 0,
+    100% 50%,
+    calc(100% - var(--a)) 100%,
+    0 calc(100% - 1px)
+  );
 }
 
 .toLeft .boardFace {
   padding: 5px 13px 5px calc(var(--a) + 9px);
-  clip-path: polygon(var(--a) 0, 100% 2px, 100% calc(100% - 1px), var(--a) 100%, 0 50%);
+  clip-path: polygon(
+    var(--a) 0,
+    100% 2px,
+    100% calc(100% - 1px),
+    var(--a) 100%,
+    0 50%
+  );
+}
+
+/* squeezed in beside Mike on a narrow screen: smaller type, tighter boards
+   and less stagger, so every label still fits on two lines */
+.signpost.tight {
+  --off: calc(var(--k) * 12px);
+}
+
+.tight .boardFace {
+  font-size: calc(var(--k) * 13px);
+}
+
+.tight .toRight .boardFace {
+  padding: 5px calc(var(--a) + 5px) 5px 8px;
+}
+
+.tight .toLeft .boardFace {
+  padding: 5px 8px 5px calc(var(--a) + 5px);
 }
 
 .envelope {
-  display: inline-block;
-  margin-left: 0.25em;
-  font-family: var(--font-body);
-  transform: translateY(-1px);
+  flex: none;
+  margin-left: 0.3em;
+  vertical-align: -0.12em;
+  overflow: visible;
 }
 
 .board:hover,
@@ -353,8 +406,9 @@
   transform: translateX(-5px) rotate(0deg) scale(1.05);
 }
 
-.board:active {
-  transform: rotate(var(--tilt)) translateY(2px) scale(0.97) !important;
+.toRight .board:active,
+.toLeft .board:active {
+  transform: rotate(var(--tilt)) translateY(2px) scale(0.97);
   transition-duration: 0.06s;
 }
 
@@ -364,10 +418,12 @@
 
 /* focus: a white halo around the ink outline, readable on any background */
 .board:focus-visible {
-  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink)) drop-shadow(0 2.5px 0 var(--ink))
-    drop-shadow(0 -2.5px 0 var(--ink)) drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff)
-    drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(2px 0 0 var(--ink))
-    drop-shadow(-2px 0 0 var(--ink)) drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -2px 0 var(--ink));
+  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
+    drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
+    drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff)
+    drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)
+    drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink))
+    drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -2px 0 var(--ink));
 }
 
 .board:focus-visible .boardFace {
@@ -402,18 +458,22 @@
   --ink: #231d3b;
   --steel: #8f99c2;
   --steel-shade: #6b75a0;
-  --green: #1f8f4e;
+  --green: #1a7f45;
   --k: 1;
+  --post: 84px;
   --dx: 0px;
   --lift: 0px;
+  --drop: 0px;
   position: absolute;
-  transform: translate(-50%, -100%);
+  /* nearer than every yard sign (those stack 1-3 by depth) */
+  z-index: 4;
+  transform: translate(-50%, calc(-100% + var(--drop)));
   display: flex;
   flex-direction: column;
   align-items: center;
   isolation: isolate;
   width: max-content;
-  padding-bottom: calc(var(--k) * 128px + var(--lift));
+  padding-bottom: calc(var(--post) + var(--lift));
   pointer-events: none;
 }
 
@@ -451,7 +511,11 @@
   bottom: 0;
   width: calc(var(--k) * 11px);
   transform: translateX(-50%);
-  background: linear-gradient(90deg, var(--steel-shade) 0 40%, var(--steel) 40%);
+  background: linear-gradient(
+    90deg,
+    var(--steel-shade) 0 40%,
+    var(--steel) 40%
+  );
   border: 3px solid var(--ink);
   border-bottom: 0;
 }
@@ -480,7 +544,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--k) * 12px);
+  /* roomy enough that the blades' stretched tap targets (below) never meet,
+     even where their opposite tilts bring the ends closer */
+  gap: max(calc(var(--k) * 12px), 22px);
   transform: translateX(var(--dx));
 }
 
@@ -510,10 +576,12 @@
   position: relative;
   display: block;
   padding: calc(var(--k) * 6px) calc(var(--k) * 15px) calc(var(--k) * 7px);
-  background:
-    linear-gradient(transparent calc(100% - 6px), rgba(20, 24, 60, 0.22) calc(100% - 6px)),
+  background: linear-gradient(
+      transparent calc(100% - 6px),
+      rgba(20, 24, 60, 0.22) calc(100% - 6px)
+    ),
     var(--green);
-  color: #fff !important;
+  color: #fff;
   border: 3px solid var(--ink);
   border-radius: 8px;
   box-shadow:
@@ -524,7 +592,7 @@
   font-size: calc(var(--k) * 16px);
   line-height: 1.15;
   letter-spacing: 0.01em;
-  text-decoration: none !important;
+  text-decoration: none;
   white-space: nowrap;
   text-shadow: 0 2px 0 rgba(20, 24, 60, 0.35);
   pointer-events: auto;
@@ -537,12 +605,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* stretch the tap target to >= 44px without making the blade chunky */
+/* stretch the tap target to 48px+ without making the blade chunky */
 .blade a::after,
 .bladeAlt a::after {
   content: '';
   position: absolute;
-  inset: -6px -4px;
+  inset: min(-3px, calc(50% - 24px)) -6px;
 }
 
 .bladeSuffix {
@@ -565,7 +633,7 @@
 .bladeAlt a:hover,
 .blade a:focus-visible,
 .bladeAlt a:focus-visible {
-  --green: #22a85a;
+  --green: #1e874a;
   background-color: var(--green);
   transform: rotate(0deg) scale(1.07);
   box-shadow:
@@ -606,13 +674,14 @@
   --ink: #231d3b;
   --k: 1;
   position: absolute;
+  z-index: 4;
   transform: translate(-50%, -100%);
   display: block;
   width: calc(var(--k) * 84px);
   isolation: isolate;
-  color: var(--ink) !important;
-  text-decoration: none !important;
-  background: none !important;
+  color: var(--ink);
+  text-decoration: none;
+  background: none;
   pointer-events: auto;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -652,6 +721,12 @@
   transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
+/* (beats global.css's a:hover tint) */
+.mailbox:hover,
+.board:hover {
+  background: none;
+}
+
 .mailbox:hover .flag,
 .mailbox:focus-visible .flag {
   transform: rotate(0deg);
@@ -668,6 +743,12 @@
 
 .mailbox:focus {
   outline: none;
+}
+
+.mailbox:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .mailbox:focus-visible svg {
