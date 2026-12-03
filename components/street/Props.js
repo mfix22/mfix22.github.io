@@ -1,206 +1,522 @@
 import { memo } from 'react'
-import { INK, mix, shade } from './palette'
+import {
+  LIGHT,
+  SUN_GROUND,
+  area,
+  brush,
+  circle,
+  densify,
+  edge,
+  edges,
+  ellipse,
+  formShadow,
+  hatch,
+  hazed,
+  outline,
+  poly,
+  rng,
+  spline,
+  tube,
+} from './ink'
+import {
+  ACID,
+  CREAM,
+  INK,
+  MUSTARD,
+  OLIVE,
+  PAPER,
+  RUST,
+  SAGE,
+  SIGNAL,
+  SLATE,
+  WOOD,
+  WOOD_SH,
+  litOf,
+  mix,
+  shadowOf,
+} from './palette'
 
-// Street furniture drawn into the SVG scene.
+// Street furniture drawn into the SVG scene: the wooden utility poles that
+// stand where the street lamps used to (Lamp), and everything Extras draws
+// over the depth-sorted houses and trees: the power lines (ONE path for the
+// whole street) with a pair of sneakers slung over the service drop and a
+// few birds perched on a wire, wheelie bins, a utility cabinet with a "FIX"
+// tag, a crushed can, the hydrant and its cat on the right-hand curb, and the
+// little flock gliding across the sky. All of it is brush ink: filled,
+// light-aware strokes (ink.js), one hard shadow tone per surface and spot
+// blacks underneath. Ground shadows are not drawn here: poleShadow() and
+// propShadows() feed the scene's one cast-shadow path (Scene.js).
 
-const n1 = (v) => v.toFixed(1)
+const f1 = (v) => Math.round(v * 10) / 10
 
-const LAMP = '#3d4f8f'
-const LAMP_LIT = mix(LAMP, '#9fb4ff', 0.35)
-const LAMP_DARK = shade(LAMP, -0.3)
-const GLASS = '#fff3b0'
+// Make every polygon of a batched fill wind the same way, so overlapping
+// parts merge (nonzero) instead of punching holes in each other.
+const cw = (pts) => (area(pts) < 0 ? pts.slice().reverse() : pts)
 
-// A cartoon shepherd's-crook street lamp. Its arm always reaches out over
-// the road, so lamps on the left curl right and lamps on the right curl left.
-export const Lamp = memo(function Lamp({ layout, lamp }) {
-  const [x, y] = layout.project(lamp.x, 0, lamp.z)
-  const s = layout.pxPerUnit(lamp.z)
-  const h = lamp.height * s
-  const sw = layout.stroke(lamp.z, 0.85)
-  const dir = lamp.x < 0 ? 1 : -1
-  const lod = h > 120 ? 2 : h > 40 ? 1 : 0
+// ================================================================== poles
 
-  const postW = Math.max(1.2, 0.11 * s)
-  const top = -h * 0.86
-  const reach = 0.62 * s * dir
-  const armY = -h
-  const hangY = -h * 0.94
-  const arm = `M0,${n1(top + postW)} C0,${n1(armY - 0.02 * h)} ${n1(
-    reach * 0.25,
-  )},${n1(armY)} ${n1(reach * 0.55)},${n1(armY)} C${n1(reach * 0.85)},${n1(
-    armY,
-  )} ${n1(reach)},${n1(armY + 0.01 * h)} ${n1(reach)},${n1(hangY)}`
+export const POLE_H = 8.2
+const ARM_Y = POLE_H - 0.45
+const ARM_FILL = mix(WOOD, '#e6d2a8', 0.15)
+const INSULATOR = '#5f8f8a'
+const METAL_LIT = mix(SLATE, '#d9d2bd', 0.45)
+const METAL_MID = mix(SLATE, '#d9d2bd', 0.3)
+const METAL_SH = mix(SLATE, '#d9d2bd', 0.1)
+const LENS = '#efe2b0'
 
-  if (lod === 0) {
-    return (
-      <g className="lamp" transform={`translate(${n1(x)},${n1(y)})`}>
-        <path
-          d={`M0,0 L0,${n1(top)} ${arm.slice(arm.indexOf('C'))}`}
-          fill="none"
-          stroke={INK}
-          strokeWidth={n1(Math.max(1.4, postW))}
-        />
-        <circle
-          cx={n1(reach)}
-          cy={n1(hangY + 0.12 * s)}
-          r={n1(Math.max(1.4, 0.13 * s))}
-          fill={GLASS}
-          stroke={INK}
-          strokeWidth="0.6"
-        />
-      </g>
+// The pole's lean (a fraction of its height), the same for the pole and the
+// wires that hang off it.
+function leanOf(lamp) {
+  return (rng(lamp.z * 3 + Math.sign(lamp.x))() - 0.5) * 0.06
+}
+
+// The pole's place in layout.lamps (side -1 first, five per side), from its
+// id `lamp${side}${i}`.
+function lampIndex(lamp) {
+  const i = parseInt(lamp.id.slice(-1), 10) || 0
+  return { i, k: (lamp.x > 0 ? 5 : 0) + i }
+}
+
+/** World points where the wires attach on a pole (three insulators across the crossarm). */
+function taps(lamp) {
+  const s = Math.sign(lamp.x)
+  const lean = leanOf(lamp)
+  return [-0.75, 0, 0.75].map((dx) => [
+    lamp.x + s * dx + lean * ARM_Y,
+    ARM_Y + 0.12,
+    lamp.z,
+  ])
+}
+
+/** Ground shadow of a pole (path data) for the scene's cast-shadow path. */
+export function poleShadow(layout, lamp) {
+  const P = layout.project
+  const w = 0.12
+  const tx = lamp.x + SUN_GROUND.x * POLE_H
+  const tz = lamp.z + SUN_GROUND.z * POLE_H
+  const ax = lamp.x + SUN_GROUND.x * ARM_Y
+  const az = lamp.z + SUN_GROUND.z * ARM_Y
+  return (
+    poly([
+      P(lamp.x - w, 0, lamp.z),
+      P(lamp.x + w, 0, lamp.z),
+      P(tx + w * 0.6, 0, tz),
+      P(tx - w * 0.6, 0, tz),
+    ]) +
+    // the crossarm's shadow: a short bar across the shadow's head
+    poly([
+      P(ax - 0.05, 0, az - 0.9),
+      P(ax + 0.05, 0, az - 0.9),
+      P(ax + 0.05, 0, az + 0.9),
+      P(ax - 0.05, 0, az + 0.9),
+    ])
+  )
+}
+
+// A paper flyer stapled to the pole at eye height: a signal-red header, a
+// few scribbled lines and a tear-off fringe.
+function flyer(Q, lamp, s, sw) {
+  const y0 = 1.95
+  const y1 = 2.38
+  const hw = 0.15
+  const rot = (-4 * Math.PI) / 180
+  const [cx, cy] = Q(lamp.x, (y0 + y1) / 2)
+  const R = ([u, v]) => {
+    const x = u * s
+    const y = -v * s
+    return [
+      cx + x * Math.cos(rot) - y * Math.sin(rot),
+      cy + x * Math.sin(rot) + y * Math.cos(rot),
+    ]
+  }
+  const h = (y1 - y0) / 2
+  const sheet = [
+    [-hw, -h],
+    [hw, -h],
+    [hw, h],
+    [-hw, h],
+  ].map(R)
+  const head = [
+    [-hw * 0.82, h * 0.82],
+    [hw * 0.82, h * 0.82],
+    [hw * 0.82, h * 0.4],
+    [-hw * 0.82, h * 0.4],
+  ].map(R)
+  let ink = edges(sheet, { w: sw * 0.5, seed: 211, light: LIGHT, min: 0.5 })
+  // scribbled lines of "text"
+  for (let k = 0; k < 3; k++) {
+    const v = h * (0.18 - k * 0.24)
+    ink += brush(
+      densify([R([-hw * 0.7, v]), R([hw * (0.6 - k * 0.2), v])], 3),
+      {
+        w: sw * 0.42,
+        taper: 0.3,
+        seed: 220 + k,
+      },
     )
   }
+  // tear-off tabs along the bottom
+  for (let k = 1; k < 5; k++) {
+    const u = -hw + (2 * hw * k) / 5
+    ink += brush(densify([R([u, -h]), R([u, -h * 0.62])], 2), {
+      w: sw * 0.32,
+      taper: 0.2,
+      seed: 230 + k,
+    })
+  }
+  // two staples
+  ink +=
+    brush([R([-hw * 0.75, h * 0.94]), R([-hw * 0.4, h * 0.94])], {
+      w: sw * 0.45,
+      taper: 0.1,
+      seed: 240,
+    }) +
+    brush([R([hw * 0.4, h * 0.94]), R([hw * 0.75, h * 0.94])], {
+      w: sw * 0.45,
+      taper: 0.1,
+      seed: 241,
+    })
+  return { sheet: poly(sheet), head: poly(head), ink }
+}
 
-  // the lantern hanging off the end of the arm
-  const lw = 0.2 * s
-  const lt = hangY + 0.06 * s
-  const lh = 0.34 * s
-  const lantern = [
-    `M${n1(reach - lw * 0.75)},${n1(lt + lh * 0.18)}`,
-    `L${n1(reach + lw * 0.75)},${n1(lt + lh * 0.18)}`,
-    `L${n1(reach + lw * 0.5)},${n1(lt + lh)}`,
-    `L${n1(reach - lw * 0.5)},${n1(lt + lh)} Z`,
-  ].join(' ')
+function drawPole(layout, lamp) {
+  const P = layout.project
+  const s = layout.pxPerUnit(lamp.z)
+  const side = Math.sign(lamp.x)
+  const lod = s >= 20 ? 3 : s >= 8 ? 2 : 1
+  const sw = Math.max(0.7, Math.min(3.6, s * 0.075))
+  const { i, k } = lampIndex(lamp)
+  const transformer = k % 3 === 1
+  const r = rng(lamp.z * 3 + side)
+  const lean = (r() - 0.5) * 0.06
+  const Q = (x, y, z = lamp.z) => P(x + lean * y, y, z)
+  const [bx, by] = Q(lamp.x, 0)
+  const [tx, ty] = Q(lamp.x, POLE_H)
+  const c = (hex) => hazed(hex, lamp.z)
+  // a tapered tube; its foot keeps the old lamp post's footprint (the yard
+  // signs step out from behind it, see Street.js lampsInFront)
+  const pole = tube(
+    [
+      [bx, by + 1],
+      [(bx + tx) / 2, (by + ty) / 2],
+      [tx, ty],
+    ],
+    [s * 0.22, s * 0.19, s * 0.15],
+    { side: -1, frac: 0.42, capA: false, capB: false },
+  )
+  // the crossarm runs across the street (x direction) so it faces the camera
+  const a0 = Q(lamp.x - 1.0, ARM_Y)
+  const a1 = Q(lamp.x + 1.0, ARM_Y)
+  const arm = [a0, a1, [a1[0], a1[1] + s * 0.16], [a0[0], a0[1] + s * 0.16]]
+  let ins = ''
+  let inkD = ''
+  if (lod >= 2) {
+    for (const dx of [-0.75, 0, 0.75]) {
+      const [ix, iy] = Q(lamp.x + side * dx, ARM_Y)
+      const rw = s * 0.07
+      ins += poly([
+        [ix - rw, iy],
+        [ix + rw, iy],
+        [ix + rw * 0.6, iy - s * 0.16],
+        [ix - rw * 0.6, iy - s * 0.16],
+      ])
+    }
+    // diagonal braces under the arm
+    inkD += edge(Q(lamp.x - 0.6, ARM_Y), Q(lamp.x, ARM_Y - 0.7), {
+      w: sw * 0.6,
+      seed: 3,
+    })
+    inkD += edge(Q(lamp.x + 0.6, ARM_Y), Q(lamp.x, ARM_Y - 0.7), {
+      w: sw * 0.6,
+      seed: 4,
+    })
+  }
+  inkD +=
+    brush(pole.left, {
+      w: sw * 1.2,
+      taper: 0.05,
+      head: 0.8,
+      tail: 0.8,
+      seed: 5,
+    }) +
+    brush(pole.right, {
+      w: sw * 0.5,
+      taper: 0.05,
+      head: 0.8,
+      tail: 0.8,
+      seed: 6,
+    }) +
+    edges(arm, {
+      w: sw * 0.8,
+      seed: 7,
+      over: lod >= 2 ? sw : 0,
+      light: LIGHT,
+      min: 0.45,
+    })
+  // wood grain checks
+  if (lod >= 3) {
+    for (let g = 0; g < 6; g++) {
+      const y = 0.6 + g * 1.1 + r() * 0.4
+      const [gx, gy] = Q(lamp.x - 0.03, y)
+      inkD += brush(
+        densify(
+          [
+            [gx, gy],
+            [gx + s * 0.02, gy - s * (0.35 + r() * 0.4)],
+          ],
+          4,
+        ),
+        { w: sw * 0.4, taper: 0.5, seed: 20 + g },
+      )
+    }
+  }
+  // transformer can
+  let can = null
+  if (transformer && lod >= 2) {
+    const [c0x, c0y] = Q(lamp.x - side * 0.42, ARM_Y - 1.0)
+    const [, c1y] = Q(lamp.x - side * 0.42, ARM_Y - 2.2)
+    const cw2 = s * 0.28
+    const body = [
+      [c0x - cw2, c0y],
+      [c0x + cw2, c0y],
+      [c0x + cw2, c1y],
+      [c0x - cw2, c1y],
+    ]
+    can = {
+      body: poly(body),
+      shade: poly([
+        body[0],
+        [c0x - cw2 * 0.3, c0y],
+        [c0x - cw2 * 0.3, c1y],
+        body[3],
+      ]),
+    }
+    inkD +=
+      edges(body, { w: sw * 0.8, seed: 30, light: LIGHT, min: 0.45 }) +
+      circle(c0x, c0y, cw2 * 0.25)
+  }
+  // cobra-head street light reaching over the road
+  let head = null
+  if (lod >= 2) {
+    const ly = ARM_Y - 1.5
+    const reach = 1.7
+    const p0 = Q(lamp.x, ly)
+    const p1 = Q(lamp.x - side * reach * 0.6, ly + 0.45)
+    const p2 = Q(lamp.x - side * reach, ly + 0.4)
+    const hw = s * 0.42
+    const hh = s * 0.16
+    const hd = [
+      [p2[0] - side * hw * 0.1, p2[1] - hh * 0.6],
+      [p2[0] - side * hw, p2[1] - hh * 0.2],
+      [p2[0] - side * hw * 1.05, p2[1] + hh * 0.5],
+      [p2[0] - side * hw * 0.2, p2[1] + hh * 0.6],
+    ]
+    const lens = [
+      [p2[0] - side * hw * 0.25, p2[1] + hh * 0.55],
+      [p2[0] - side * hw * 0.95, p2[1] + hh * 0.5],
+      [p2[0] - side * hw * 0.8, p2[1] + hh * 0.9],
+      [p2[0] - side * hw * 0.35, p2[1] + hh * 0.9],
+    ]
+    head = { body: poly(hd), lens: poly(lens) }
+    inkD +=
+      brush(spline([p0, p1, p2], { step: 2 }), {
+        w: sw * 1.1,
+        taper: 0.05,
+        head: 1,
+        tail: 0.8,
+        seed: 40,
+      }) +
+      edges(hd, { w: sw * 0.8, seed: 41, light: LIGHT, min: 0.45 }) +
+      edges(lens, { w: sw * 0.5, seed: 42 })
+  }
+  // a stapled flyer on the nearest pole of each side
+  let fly = null
+  if (lod >= 3 && i === 0) {
+    fly = flyer(Q, lamp, s, sw)
+    inkD += fly.ink
+  }
+  return {
+    pole,
+    arm: poly(arm),
+    ins,
+    can,
+    head,
+    fly,
+    ink: inkD,
+    colors: {
+      wood: c(WOOD),
+      woodShade: c(WOOD_SH),
+      arm: c(ARM_FILL),
+      ins: c(INSULATOR),
+      metal: c(METAL_LIT),
+      metalMid: c(METAL_MID),
+      metalShade: c(METAL_SH),
+    },
+  }
+}
 
+// A leaning wooden utility pole standing where the street lamp used to be
+// (same foot, same place): a crossarm with insulators, braces, a transformer
+// can on every third pole, a cobra-head street light reaching over the road
+// on the nearer poles and a stapled flyer on the nearest.
+export const Lamp = memo(function Lamp({ layout, lamp }) {
+  const g = drawPole(layout, lamp)
+  const k = g.colors
   return (
-    <g className="lamp" transform={`translate(${n1(x)},${n1(y)})`}>
-      {/* soft contact shadow */}
-      {lod === 2 && (
-        <ellipse
-          cx={n1(-0.12 * s)}
-          cy="0"
-          rx={n1(0.32 * s)}
-          ry={n1(0.07 * s)}
-          fill="rgba(43, 36, 88, 0.18)"
-        />
-      )}
-      {/* the crook, drawn as an ink line with a coloured core */}
-      <path
-        d={arm}
-        fill="none"
-        stroke={INK}
-        strokeWidth={n1(postW * 0.75 + sw * 2)}
-        strokeLinecap="round"
-      />
-      <path
-        d={arm}
-        fill="none"
-        stroke={LAMP}
-        strokeWidth={n1(postW * 0.75)}
-        strokeLinecap="round"
-      />
-      {lod === 2 && (
-        // a little decorative scroll under the arm
-        <path
-          d={`M${n1(reach * 0.12)},${n1(top + 0.02 * h)} Q${n1(
-            reach * 0.2,
-          )},${n1(armY + 0.05 * h)} ${n1(reach * 0.42)},${n1(
-            armY + 0.03 * h,
-          )} Q${n1(reach * 0.5)},${n1(armY + 0.07 * h)} ${n1(
-            reach * 0.38,
-          )},${n1(armY + 0.075 * h)}`}
-          fill="none"
-          stroke={INK}
-          strokeWidth={n1(sw * 0.8)}
-          strokeLinecap="round"
-        />
-      )}
-      {/* tapered post on a chunky base */}
-      <path
-        d={`M${n1(-postW * 0.75)},${n1(-0.55 * s)} L${n1(-postW * 0.5)},${n1(
-          top,
-        )} L${n1(postW * 0.5)},${n1(top)} L${n1(postW * 0.75)},${n1(
-          -0.55 * s,
-        )} Z`}
-        fill={LAMP}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M${n1(postW * 0.12)},${n1(-0.6 * s)} L${n1(postW * 0.1)},${n1(
-          top + sw,
-        )} L${n1(postW * 0.42 - sw * 0.4)},${n1(top + sw)} L${n1(
-          postW * 0.68 - sw * 0.4,
-        )},${n1(-0.6 * s)} Z`}
-        fill={LAMP_LIT}
-      />
-      <path
-        d={`M${n1(-0.24 * s)},0 L${n1(-0.18 * s)},${n1(-0.42 * s)} Q0,${n1(
-          -0.62 * s,
-        )} ${n1(0.18 * s)},${n1(-0.42 * s)} L${n1(0.24 * s)},0 Z`}
-        fill={LAMP}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M${n1(-0.22 * s)},${n1(-0.02 * s)} L${n1(-0.17 * s)},${n1(
-          -0.4 * s,
-        )} L${n1(-0.06 * s)},${n1(-0.5 * s)} L${n1(-0.08 * s)},${n1(
-          -0.02 * s,
-        )} Z`}
-        fill={LAMP_DARK}
-      />
-      <rect
-        x={n1(-postW * 0.95)}
-        y={n1(-h * 0.5)}
-        width={n1(postW * 1.9)}
-        height={n1(Math.max(1.5, 0.1 * s))}
-        rx={n1(0.04 * s)}
-        fill={LAMP}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.8)}
-      />
-      {/* lantern: cap, warm glass, finial */}
-      <path
-        d={lantern}
-        fill={GLASS}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.9)}
-        strokeLinejoin="round"
-      />
-      {lod === 2 && (
-        <path
-          d={`M${n1(reach + lw * 0.2 * -dir)},${n1(lt + lh * 0.32)} L${n1(
-            reach + lw * 0.12 * -dir,
-          )},${n1(lt + lh * 0.82)}`}
-          stroke="#ffffff"
-          strokeWidth={n1(sw * 0.9)}
-          strokeLinecap="round"
-        />
-      )}
-      <path
-        d={`M${n1(reach - lw * 0.95)},${n1(lt + lh * 0.2)} Q${n1(reach)},${n1(
-          lt - lh * 0.22,
-        )} ${n1(reach + lw * 0.95)},${n1(lt + lh * 0.2)} Z`}
-        fill={LAMP}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.9)}
-        strokeLinejoin="round"
-      />
-      <circle
-        cx={n1(reach)}
-        cy={n1(lt + lh + 0.04 * s)}
-        r={n1(Math.max(1, 0.05 * s))}
-        fill={LAMP}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.7)}
-      />
+    <g className="lamp">
+      <path d={g.pole.fill} fill={k.wood} />
+      <path d={g.pole.shade} fill={k.woodShade} />
+      <path d={g.arm} fill={k.arm} />
+      {g.ins && <path d={g.ins} fill={k.ins} />}
+      {g.can && <path d={g.can.body} fill={k.metal} />}
+      {g.can && <path d={g.can.shade} fill={k.metalShade} />}
+      {g.head && <path d={g.head.body} fill={k.metalMid} />}
+      {g.head && <path d={g.head.lens} fill={LENS} />}
+      {g.fly && <path d={g.fly.sheet} fill={PAPER} />}
+      {g.fly && <path d={g.fly.head} fill={SIGNAL} />}
+      <path d={g.ink} fill={INK} />
     </g>
   )
 })
 
-// ------------------------------------------------------------------ extras
+// ================================================================== wires
+
+// One sagging span between two world points: a dense screen polyline, cut
+// where it comes nearer than z = 0.6 (behind the camera's near plane).
+function spanPts(P, a, b, sag) {
+  const [ax, ay] = P(a[0], a[1], Math.max(0.6, a[2]))
+  const [bx, by] = P(b[0], b[1], b[2])
+  const n = Math.max(
+    6,
+    Math.min(24, Math.round(Math.hypot(bx - ax, by - ay) / 8)),
+  )
+  const pts = []
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const x = a[0] + (b[0] - a[0]) * t
+    const y = a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t)
+    const z = a[2] + (b[2] - a[2]) * t
+    if (z < 0.6) continue
+    pts.push(P(x, y, z))
+  }
+  return pts
+}
+
+// The service drop: a sagging wire from the near-left pole across the street
+// to the nearest right-hand house, [from, to, sag] in world units.
+function serviceDrop(layout) {
+  const R0 = layout.houses.find((h) => h.id === 'R0')
+  const nearL = layout.lamps.filter((l) => l.x < 0).sort((a, b) => a.z - b.z)[0]
+  if (!R0 || !nearL) return null
+  return [
+    taps(nearL)[0],
+    [R0.xInner + 0.1, R0.wallH - 0.3, R0.zFront + 0.05],
+    1.3,
+  ]
+}
+
+/**
+ * Power lines for the whole street as ONE path of thin tapered strokes:
+ * three sagging wires per side through all of that side's poles and on out
+ * of the frame toward the camera (thickening as they come near), plus the
+ * service drop across the street.
+ */
+function wirePath(layout, drop) {
+  const P = layout.project
+  let d = ''
+  for (const side of [-1, 1]) {
+    const ps = layout.lamps
+      .filter((l) => Math.sign(l.x) === side)
+      .sort((a, b) => a.z - b.z)
+    if (!ps.length) continue
+    for (let k = 0; k < 3; k++) {
+      // toward the camera: from the nearest pole to an imaginary one behind us
+      const near = taps(ps[0])[k]
+      const toward = spanPts(P, [near[0], near[1], near[2] - 16], near, 0.9)
+      if (toward.length > 1)
+        d += brush(toward, {
+          w: 2.3,
+          taper: 1,
+          head: 1,
+          tail: 0.55,
+          press: 0.08,
+          seed: 11 + k,
+        })
+      for (let i = 0; i + 1 < ps.length; i++) {
+        const pts = spanPts(P, taps(ps[i])[k], taps(ps[i + 1])[k], 0.55)
+        const w = Math.min(1.6, Math.max(0.5, 18 / ps[i].z))
+        if (pts.length > 1)
+          d += brush(pts, {
+            w,
+            taper: 0.02,
+            head: 1,
+            tail: 1,
+            press: 0,
+            seed: ps[i].z + k,
+          })
+      }
+    }
+  }
+  if (drop) {
+    const pts = spanPts(P, drop[0], drop[1], drop[2])
+    d += brush(pts, { w: 1.4, taper: 0.02, head: 1, tail: 1, press: 0 })
+  }
+  return d
+}
+
+// A point on a sagging span, in world units.
+function onSpan([a, b, sag], t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
+    a[2] + (b[2] - a[2]) * t,
+  ]
+}
+
+// Little birds perched along a wire: ink silhouettes (body, head, tail, a
+// beak), facing either way, sitting on the line at screen point (x, y).
+function perched(x, y, k, face, seed) {
+  const r = rng(seed)
+  const T = ([u, v]) => [x + u * k * face, y + v * k]
+  const body = spline(
+    [
+      [-0.55, -0.42],
+      [-0.1, -0.78],
+      [0.32, -0.92],
+      [0.52, -0.7],
+      [0.38, -0.28],
+      [0, -0.1],
+      [-0.5, -0.3],
+    ],
+    { closed: true, step: 0.08 },
+  ).map(T)
+  const tail = [
+    [-0.45, -0.42],
+    [-1.05, -0.08 - r() * 0.2],
+    [-0.98, 0.06],
+    [-0.3, -0.25],
+  ].map(T)
+  const beak = [
+    [0.5, -0.82],
+    [0.78, -0.74],
+    [0.5, -0.68],
+  ].map(T)
+  // legs down to the wire
+  const legs =
+    brush([T([0.02, -0.15]), T([0.0, 0.02])], { w: k * 0.09, taper: 0.1 }) +
+    brush([T([0.16, -0.15]), T([0.18, 0.02])], { w: k * 0.09, taper: 0.1 })
+  return poly(cw(body)) + poly(cw(tail)) + poly(cw(beak)) + legs
+}
+
+// ============================================================= the flock
 
 const CSS = `
 .px-flock { animation: px-glide 46s linear -26s infinite; }
 @keyframes px-glide {
-  0% { transform: translate(var(--px-x0, -220px), 18px); opacity: 0; }
+  0% { transform: translate(var(--px-x0, -220px), var(--px-y0, 18px)); opacity: 0; }
   8% { opacity: 1; }
   88% { opacity: 1; }
-  100% { transform: translate(var(--px-x1, 260px), -26px); opacity: 0; }
+  100% { transform: translate(var(--px-x1, 170px), var(--px-y1, -20px)); opacity: 0; }
 }
 /* A crisp two-pose cartoon flap (wings up, wings down, 0.45s each), so the
    flock costs about two style recalcs a second instead of one every frame. */
@@ -215,393 +531,1148 @@ const CSS = `
 }
 `
 
-// The whole flock flaps in unison (one shared timeline, no per-bird delay).
-function Bird({ x, y, size }) {
-  const w = size
-  return (
-    <g transform={`translate(${n1(x)},${n1(y)})`}>
-      <path
-        className="px-flap"
-        d={`M${n1(-w)},${n1(-w * 0.1)} Q${n1(-w * 0.55)},${n1(
-          -w * 0.62,
-        )} 0,${n1(w * 0.05)} Q${n1(w * 0.55)},${n1(-w * 0.62)} ${n1(w)},${n1(
-          -w * 0.1,
-        )}`}
-        fill="none"
-        stroke={INK}
-        strokeWidth={n1(Math.max(1.8, w * 0.2))}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </g>
+// A flying bird as two tapered brush wings meeting at the body (one filled
+// path), centred on (x, y).
+function flyingBird(x, y, w, seed) {
+  const wing = (dir) =>
+    brush(
+      spline(
+        [
+          [x, y + w * 0.05],
+          [x + dir * w * 0.45, y - w * 0.55],
+          [x + dir * w, y - w * 0.12],
+        ],
+        { step: Math.max(0.6, w / 8) },
+      ),
+      {
+        w: Math.max(1.6, w * 0.24),
+        taper: 0.85,
+        head: 0.9,
+        tail: 0.08,
+        press: 0.1,
+        seed: seed + dir,
+      },
+    )
+  return wing(-1) + wing(1)
+}
+
+// ======================================================== the hydrant
+
+const HYD = SIGNAL
+const HYD_SH = shadowOf(HYD, 0.42)
+const HYD_LIT = litOf(HYD, 0.38)
+const HYD_CAP = shadowOf(HYD, 0.2)
+
+// A signal-red fire hydrant standing on the curb, feet at screen (x, y),
+// s px per metre. Returns its paths (one per colour).
+function drawHydrant(x, y, s) {
+  const sw = Math.max(0.8, Math.min(3, s * 0.06))
+  const T = ([u, v]) => [x + u * s, y - v * s]
+  const rect = (u0, v0, u1, v1) =>
+    cw(
+      [
+        [u0, v0],
+        [u1, v0],
+        [u1, v1],
+        [u0, v1],
+      ].map(T),
+    )
+  const flange = rect(-0.2, 0, 0.2, 0.07)
+  const barrel = cw(
+    [
+      [-0.15, 0.07],
+      [0.15, 0.07],
+      [0.135, 0.56],
+      [-0.135, 0.56],
+    ].map(T),
+  )
+  const nozL = rect(-0.27, 0.3, -0.12, 0.42)
+  const nozR = rect(0.12, 0.3, 0.27, 0.42)
+  const collar = rect(-0.18, 0.56, 0.18, 0.62)
+  const dome = cw(
+    spline(
+      [
+        [-0.15, 0.62, 1],
+        [-0.12, 0.72],
+        [0, 0.78],
+        [0.12, 0.72],
+        [0.15, 0.62, 1],
+      ],
+      { closed: true, step: 0.02 },
+    ).map(T),
+  )
+  const nut = rect(-0.04, 0.77, 0.04, 0.85)
+  const parts = [nozL, nozR, barrel, flange, collar, dome, nut]
+  const cap = cw(
+    spline(blobPts(0, 0.36, 0.07, 10), { closed: true, step: 0.01 }).map(T),
+  )
+  const red = parts.map((p) => poly(p)).join('')
+  // hard shadow tones: the left (away from the sun) side of each upright
+  // part and the undersides of the nozzles and the dome
+  const sh = [
+    [
+      [-0.15, 0.07],
+      [-0.05, 0.07],
+      [-0.048, 0.56],
+      [-0.135, 0.56],
+    ],
+    [
+      [-0.2, 0],
+      [-0.08, 0],
+      [-0.08, 0.07],
+      [-0.2, 0.07],
+    ],
+    [
+      [-0.18, 0.56],
+      [-0.07, 0.56],
+      [-0.07, 0.62],
+      [-0.18, 0.62],
+    ],
+    [
+      [-0.27, 0.3],
+      [-0.12, 0.3],
+      [-0.12, 0.345],
+      [-0.22, 0.345],
+      [-0.22, 0.42],
+      [-0.27, 0.42],
+    ],
+    [
+      [0.12, 0.3],
+      [0.27, 0.3],
+      [0.27, 0.345],
+      [0.12, 0.345],
+    ],
+    spline(
+      [
+        [-0.15, 0.62, 1],
+        [-0.045, 0.62, 1],
+        [-0.06, 0.7],
+        [-0.045, 0.772],
+        [-0.12, 0.72],
+      ],
+      { closed: true, step: 0.02 },
+    ),
+    [
+      [-0.04, 0.77],
+      [-0.005, 0.77],
+      [-0.005, 0.85],
+      [-0.035, 0.85],
+    ],
+  ]
+    .map((q) => poly(cw(q.map(T))))
+    .join('')
+  const lit =
+    poly(
+      [
+        [0.05, 0.12],
+        [0.085, 0.12],
+        [0.078, 0.52],
+        [0.045, 0.52],
+      ].map(T),
+    ) +
+    poly(
+      [
+        [0.02, 0.755],
+        [0.09, 0.72],
+        [0.12, 0.66],
+        [0.08, 0.69],
+      ].map(T),
+    )
+  const ink =
+    // contact puddle under the flange
+    ellipse(x - s * 0.03, y, s * 0.26, s * 0.045) +
+    edges(flange, {
+      w: sw,
+      light: LIGHT,
+      min: 0.4,
+      over: sw * 0.6,
+      seed: 300,
+    }) +
+    edges(barrel, { w: sw, light: LIGHT, min: 0.35, seed: 303 }) +
+    edges(nozL, { w: sw * 0.9, light: LIGHT, min: 0.4, seed: 307 }) +
+    edges(nozR, { w: sw * 0.9, light: LIGHT, min: 0.4, seed: 311 }) +
+    edges(collar, {
+      w: sw * 0.9,
+      light: LIGHT,
+      min: 0.4,
+      over: sw * 0.5,
+      seed: 315,
+    }) +
+    outline(dome, { w: sw, min: 0.3, gap: 0.8, tipLen: s * 0.08, seed: 319 }) +
+    edges(nut, { w: sw * 0.7, seed: 323 }) +
+    outline(cap, { w: sw * 0.75, min: 0.4, gap: 1.1, seed: 327 })
+  return { red, sh, lit, cap: poly(cap), ink }
+}
+
+// points round an ellipse-ish blob in (u, v) units (for small round parts)
+function blobPts(cu, cv, r, n) {
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2
+    out.push([cu + Math.cos(a) * r, cv + Math.sin(a) * r])
+  }
+  return out
+}
+
+// ============================================================ the cat
+
+const FUR = RUST
+const FUR_SH = shadowOf(RUST, 0.42)
+const FUR_EAR = shadowOf(RUST, 0.6)
+const CAT_BIB = mix(litOf(CREAM, 0.1), RUST, 0.1)
+const CAT_EYE = mix(ACID, MUSTARD, 0.35)
+
+// A scruffy ginger tom sitting on the sidewalk, giving Mike a half-lidded
+// look as he goes by: an angular hunched body with a ruff, cheek tufts and a
+// nicked ear, one hard shadow shape down the flank away from the sun, spot
+// blacks under the chin and the haunch, and heavy ink on the shadow side
+// that breaks on the lit one (the same light rules as everything else).
+// Drawn in local px around its feet (u = 10 cm); the caller flips it with
+// scale(face, 1), so the light is mirrored to match.
+function drawCat(s, face) {
+  const u = 0.1 * s
+  const sw = Math.max(0.7, Math.min(2.4, s * 0.05))
+  const L = [LIGHT[0] * face, LIGHT[1]]
+  // the shadow side in local units (+1: local right, which the flip puts on
+  // the screen's left, away from the sun)
+  const S = -Math.sign(L[0]) || 1
+  const U = (pts) => pts.map(([x, y]) => [x * u, y * u])
+  const sp = (pts) => U(spline(pts, { closed: true, step: 0.12 }))
+  const X = (pts) => pts.map(([x, y, c]) => (c ? [x * S, y, c] : [x * S, y]))
+
+  // tail: a tube curling up from behind, its own group so it can swish
+  const tail = tube(
+    U([
+      [1.0, -0.35],
+      [2.6, -0.45],
+      [3.05, -1.9],
+      [2.45, -3.2],
+    ]),
+    [0.62 * u, 0.56 * u, 0.46 * u],
+    { side: face > 0 ? -1 : 1, frac: 0.45, capA: false, capB: true, step: 1 },
+  )
+  const tailInk =
+    brush(tail.left, {
+      w: sw * (face > 0 ? 1.3 : 0.55),
+      taper: 0.2,
+      seed: 401,
+    }) +
+    brush(tail.right, {
+      w: sw * (face > 0 ? 0.55 : 1.3),
+      taper: 0.2,
+      seed: 402,
+    }) +
+    // round the tip of the tail
+    brush(
+      [
+        tail.left[tail.left.length - 1],
+        ...tail.ring.slice(tail.left.length, tail.left.length + 7),
+        tail.right[tail.right.length - 1],
+      ],
+      { w: sw * 0.8, taper: 0.3, seed: 403 },
+    )
+
+  // hunched and angular: a knuckle at the shoulder, a bony haunch
+  const body = cw(
+    sp(
+      X([
+        [-1.55, 0, 1],
+        [-1.95, -0.8],
+        [-1.82, -1.7],
+        [-1.38, -2.5, 1],
+        [-0.7, -3.0],
+        [0.4, -3.08],
+        [1.1, -2.75, 1],
+        [1.62, -2.0],
+        [1.98, -1.0],
+        [1.62, 0, 1],
+      ]),
+    ),
+  )
+  const hy = -3.3
+  // a broad tomcat head with cheek tufts
+  const headP = cw(
+    sp([
+      [-1.48, hy + 0.3, 1],
+      [-1.24, hy - 0.42],
+      [-0.78, hy - 0.9],
+      [0.04, hy - 1.02],
+      [0.82, hy - 0.88],
+      [1.26, hy - 0.4],
+      [1.5, hy + 0.32, 1],
+      [1.14, hy + 0.36, 1],
+      [0.78, hy + 0.7],
+      [0, hy + 0.84],
+      [-0.78, hy + 0.7],
+      [-1.14, hy + 0.36, 1],
+    ]),
+  )
+  // ears; the left one has a nick bitten out of its outer edge
+  const earL = cw(
+    U([
+      [-1.22, hy - 0.3],
+      [-1.13, hy - 0.98],
+      [-0.94, hy - 1.06],
+      [-1.06, hy - 1.24],
+      [-1.0, hy - 1.76],
+      [-0.24, hy - 0.94],
+    ]),
+  )
+  const earR = cw(
+    U([
+      [1.22, hy - 0.3],
+      [1.04, hy - 1.74],
+      [0.24, hy - 0.94],
+    ]),
+  )
+  const innerEar = (a, b, c) => {
+    const m = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3]
+    return poly(
+      [a, b, c].map(([x, y]) => [
+        m[0] + (x - m[0]) * 0.5,
+        m[1] + (y - m[1]) * 0.5 + u * 0.1,
+      ]),
+    )
+  }
+  // a narrow, dingy bib with a spiky ruff at the top
+  const bib = cw(
+    sp([
+      [-0.42, -0.12, 1],
+      [-0.3, -1.25],
+      [-0.44, -1.86, 1],
+      [-0.16, -1.7, 1],
+      [0.02, -2.12, 1],
+      [0.18, -1.7, 1],
+      [0.44, -1.84, 1],
+      [0.3, -1.25],
+      [0.42, -0.12, 1],
+    ]),
+  )
+  // flat, splayed front paws (not little rings)
+  const paws = [-0.5, 0.5].map((px) =>
+    cw(
+      U(blobPts(px, -0.15, 0.36, 10)).map(([x, y]) => [
+        x,
+        -0.15 * u + (y + 0.15 * u) * (y > -0.15 * u ? 0.35 : 0.6),
+      ]),
+    ),
+  )
+  const fur =
+    poly(earL) +
+    poly(earR) +
+    poly(body) +
+    paws.map((p) => poly(p)).join('') +
+    poly(headP)
+  // ONE hard shadow shape down the flank away from the sun, and a smaller one
+  // on that side of the head
+  const shade =
+    formShadow(body, { depth: 1.05 * u, light: L, seed: 410, wob: 0.3 }) +
+    formShadow(headP, { depth: 0.42 * u, light: L, seed: 411 })
+  const ears = innerEar(earL[0], earL[4], earL[5]) + innerEar(...earR)
+  // spot blacks: the head's shadow on the chest under the chin, and the dark
+  // pocket under the haunch where the tail tucks in
+  const chin = poly(
+    U([
+      [-0.86, hy + 0.66],
+      [0, hy + 0.86],
+      [0.82, hy + 0.66],
+      [0.35 * S, hy + 1.24],
+    ]),
+  )
+  const haunch = poly(
+    U(
+      X([
+        [0.7, -0.02],
+        [1.66, -0.02],
+        [1.96, -0.7],
+        [1.45, -0.42],
+      ]),
+    ),
+  )
+  const seg = (list, w, seed, taper = 0.5) =>
+    list
+      .map((g, i) =>
+        brush(densify(U(g), 1.5), {
+          w,
+          taper,
+          head: 0.6,
+          tail: 0.05,
+          seed: seed + i,
+        }),
+      )
+      .join('')
+  const ink =
+    chin +
+    haunch +
+    outline(body, {
+      w: sw * 1.5,
+      min: 0.2,
+      gap: 0.72,
+      light: L,
+      tipLen: 2 * u,
+      seed: 420,
+    }) +
+    edges(earL, { w: sw * 1.0, light: L, min: 0.35, seed: 421 }) +
+    edges(earR, { w: sw * 1.0, light: L, min: 0.35, seed: 424 }) +
+    outline(headP, {
+      w: sw * 1.25,
+      min: 0.22,
+      gap: 0.78,
+      light: L,
+      tipLen: 1.2 * u,
+      seed: 427,
+    }) +
+    paws
+      .map((p, i) =>
+        outline(p, {
+          w: sw * 0.8,
+          light: L,
+          min: 0.15,
+          gap: 0.55,
+          seed: 430 + i,
+        }),
+      )
+      .join('') +
+    // toe splits
+    seg(
+      [
+        [
+          [-0.5, -0.04],
+          [-0.5, -0.22],
+        ],
+        [
+          [0.5, -0.04],
+          [0.5, -0.22],
+        ],
+      ],
+      sw * 0.45,
+      436,
+    ) +
+    // tabby chevrons on the brow, stripes on the lit flank, a scar on the cheek
+    seg(
+      [
+        [
+          [-0.34, hy - 0.98],
+          [-0.18, hy - 0.66],
+          [-0.02, hy - 0.86],
+        ],
+        [
+          [0.06, hy - 0.94],
+          [0.22, hy - 0.64],
+          [0.36, hy - 0.9],
+        ],
+        ...[
+          [
+            [-1.85, -1.55],
+            [-1.25, -1.36],
+          ],
+          [
+            [-1.9, -1.05],
+            [-1.32, -0.9],
+          ],
+          [
+            [-1.7, -2.15],
+            [-1.2, -1.95],
+          ],
+        ].map(X),
+        [
+          [0.82, hy + 0.08],
+          [1.06, hy - 0.16],
+        ],
+      ],
+      sw * 0.6,
+      440,
+    ) +
+    // half-lidded eyes: a heavy flat lid over a slit of eye
+    [-0.46, 0.46]
+      .map((ex, i) =>
+        brush(
+          U([
+            [ex - 0.27, hy - 0.08 + i * 0.03],
+            [ex, hy - 0.13],
+            [ex + 0.27, hy - 0.1 - i * 0.03],
+          ]),
+          { w: sw * 0.85, taper: 0.4, head: 0.4, tail: 0.15, seed: 445 + i },
+        ),
+      )
+      .join('') +
+    // a flat, unimpressed mouth under an ink nose
+    poly(
+      U([
+        [-0.15, hy + 0.24],
+        [0.15, hy + 0.24],
+        [0, hy + 0.4],
+      ]),
+    ) +
+    brush(
+      U([
+        [-0.3, hy + 0.58],
+        [0, hy + 0.52],
+        [0.24, hy + 0.6],
+      ]),
+      { w: sw * 0.5, taper: 0.4, seed: 450 },
+    ) +
+    seg(
+      [
+        [
+          [-0.7, hy + 0.36],
+          [-1.62, hy + 0.18],
+        ],
+        [
+          [-0.7, hy + 0.5],
+          [-1.55, hy + 0.66],
+        ],
+        [
+          [0.7, hy + 0.36],
+          [1.62, hy + 0.2],
+        ],
+        [
+          [0.7, hy + 0.5],
+          [1.5, hy + 0.64],
+        ],
+      ],
+      sw * 0.3,
+      460,
+      0.6,
+    )
+  // the lower half of each eye under its lid (the part that blinks)
+  const eyes = [-0.46, 0.46]
+    .map((ex) =>
+      poly(
+        U([
+          [ex - 0.22, hy - 0.1],
+          [ex + 0.22, hy - 0.12],
+          [ex + 0.08, hy + 0.07],
+          [ex - 0.1, hy + 0.07],
+        ]),
+      ),
+    )
+    .join('')
+  return {
+    tail: { fill: tail.fill, shade: tail.shade, ink: tailInk },
+    fur,
+    shade,
+    bib: poly(bib),
+    ears,
+    ink,
+    eyes,
+  }
+}
+
+// =================================================== bins + cabinet
+
+// A box standing on the ground at (x, z): its camera-facing front, the side
+// that looks toward the road, and the top, as screen polygons.
+function boxAt(layout, x, z, w, hgt, d, taper = 0) {
+  const P = layout.project
+  const side = Math.sign(x) || 1
+  const xl = x - w / 2
+  const xr = x + w / 2
+  const t = taper * w
+  const front = [P(xl, 0, z), P(xr, 0, z), P(xr + t, hgt, z), P(xl - t, hgt, z)]
+  const xs = side > 0 ? xl : xr
+  const ts = side > 0 ? -t : t
+  const sideF = [
+    P(xs, 0, z),
+    P(xs, 0, z + d),
+    P(xs + ts, hgt, z + d),
+    P(xs + ts, hgt, z),
+  ]
+  const top = [
+    P(xl - t, hgt, z),
+    P(xr + t, hgt, z),
+    P(xr + t, hgt, z + d),
+    P(xl - t, hgt, z + d),
+  ]
+  return { front, side: sideF, top, sideLit: side < 0 }
+}
+
+// Where the clutter stands, from the layout's street bands (so phones, which
+// squeeze the street sideways, keep it on the sidewalk). Road.js reads it too,
+// to keep sidewalk cracks from starting at the foot of anything.
+export function spots(layout) {
+  const { bands, lat, streetSign, zBottom, nav } = layout
+  const hz =
+    (streetSign ? streetSign.z : zBottom * 1.3) + (nav === 'yard' ? 2.6 : 2.4)
+  const hx = bands.curb + 0.32 * lat
+  return {
+    bins: [
+      {
+        x: bands.curb + 0.55 * lat,
+        z: 8.2,
+        w: 0.62,
+        h: 1.05,
+        dd: 0.7,
+        body: OLIVE,
+        lid: mix(OLIVE, INK, 0.35),
+        open: true,
+      },
+      {
+        x: bands.curb + 1.28 * lat,
+        z: 8.5,
+        w: 0.62,
+        h: 1.05,
+        dd: 0.7,
+        body: SLATE,
+        lid: MUSTARD,
+        open: false,
+      },
+    ],
+    // (phones have a fingerpost on the near-left sidewalk: the cabinet stands
+    // a little further back, by the curb, so the post doesn't cut through it.
+    // On wide screens it stands near enough that its top sits BELOW the feet
+    // of the nearest left yard sign's stakes, which are an HTML overlay
+    // painted over the scene: stakes ending on the cabinet would look planted
+    // on it. It keeps to the curb side of the mailbox (another overlay, a
+    // little nearer); on ultrawide screens, where the mailbox comes forward
+    // to the same depth, it stands out on the grass verge instead.)
+    box:
+      nav !== 'yard'
+        ? { x: -(bands.curb + 0.58), z: 8.6, w: 0.95, h: 1.25, dd: 0.45 }
+        : layout.aspect > 2
+        ? { x: -(bands.sidewalk + 1.1 * lat), z: 7, w: 0.85, h: 1.25, dd: 0.45 }
+        : { x: -(bands.curb + 0.36 * lat), z: 6.3, w: 0.85, h: 1.25, dd: 0.45 },
+    can: { x: bands.curb + 0.14 * lat, z: 6.45 }, // (by the curb, in front of the hydrant)
+    // the hydrant and its cat sit just behind the street sign (Street.js
+    // keeps the sign's blades off this patch of curb: curbPropsBox)
+    hydrant: { x: hx, z: hz },
+    cat: { x: hx + 0.62, z: hz - 0.35 },
+  }
+}
+
+// A ground shadow cast by an upright column of height h and width w
+// standing at (x, z), thrown by the low sun.
+function castColumn(layout, x, z, h, w) {
+  const P = layout.project
+  const tx = x + SUN_GROUND.x * h
+  const tz = z + SUN_GROUND.z * h
+  const dx = tx - x
+  const dz = tz - z
+  const l = Math.hypot(dx, dz) || 1
+  const nx = (-dz / l) * (w / 2)
+  const nz = (dx / l) * (w / 2)
+  return poly(
+    cw([
+      P(x + nx, 0, z + nz),
+      P(tx + nx * 0.8, 0, tz + nz * 0.8),
+      P(tx - nx * 0.8, 0, tz - nz * 0.8),
+      P(x - nx, 0, z - nz),
+    ]),
   )
 }
 
-// A cheerful red fire hydrant, s = pixels per metre.
-function Hydrant({ s, sw }) {
-  const RED = '#ff5a4f'
-  const DARK = shade(RED, -0.3)
-  const LIT = mix(RED, '#ffffff', 0.35)
-  const w = 0.17 * s
-  const bodyTop = -0.56 * s
+// Ground shadow of a box: the hull of its footprint and its top's shadow.
+function castBox(layout, { x, z, w, h, dd }) {
+  const P = layout.project
+  const pts = []
+  for (const [xx, zz] of [
+    [x - w / 2, z],
+    [x + w / 2, z],
+    [x + w / 2, z + dd],
+    [x - w / 2, z + dd],
+  ]) {
+    pts.push([xx, zz])
+    pts.push([xx + SUN_GROUND.x * h, zz + SUN_GROUND.z * h])
+  }
+  const p = pts.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const cr = (o, a, b) =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lo = []
+  for (const q of p) {
+    while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0)
+      lo.pop()
+    lo.push(q)
+  }
+  const up = []
+  for (let i = p.length - 1; i >= 0; i--) {
+    while (
+      up.length >= 2 &&
+      cr(up[up.length - 2], up[up.length - 1], p[i]) <= 0
+    )
+      up.pop()
+    up.push(p[i])
+  }
+  return poly(
+    cw(
+      lo
+        .slice(0, -1)
+        .concat(up.slice(0, -1))
+        .map(([xx, zz]) => P(xx, 0, zz)),
+    ),
+  )
+}
+
+/** Ground shadows of the street clutter (path data) for the cast-shadow path. */
+export function propShadows(layout) {
+  const S = spots(layout)
+  return (
+    S.bins.map((b) => castBox(layout, b)).join('') +
+    castBox(layout, S.box) +
+    castColumn(layout, S.hydrant.x, S.hydrant.z, 0.82, 0.34) +
+    castColumn(layout, S.cat.x, S.cat.z, 0.48, 0.32)
+  )
+}
+
+function Bins({ layout, list }) {
+  const P = layout.project
+  const out = []
+  list
+    .slice()
+    .sort((a, b) => b.z - a.z)
+    .forEach((b, i) => {
+      const s = layout.pxPerUnit(b.z)
+      const sw = Math.max(1, s * 0.05)
+      const box = boxAt(layout, b.x, b.z, b.w, b.h, b.dd, 0.06)
+      const fShade = box.sideLit ? null : shadowOf(b.body, 0.45)
+      // lid: a slab on top, overhanging the front; propped open on a bag if `open`
+      const lidLift = b.open ? 0.28 : 0
+      const lx0 = b.x - b.w / 2 - 0.06
+      const lx1 = b.x + b.w / 2 + 0.06
+      const lidFront = [
+        P(lx0, b.h + 0.02 + lidLift, b.z - 0.06),
+        P(lx1, b.h + 0.02 + lidLift * 0.8, b.z - 0.06),
+        P(lx1, b.h + 0.13 + lidLift * 0.8, b.z - 0.04),
+        P(lx0, b.h + 0.13 + lidLift, b.z - 0.04),
+      ]
+      const lidTop = [
+        P(lx0, b.h + 0.13 + lidLift, b.z - 0.04),
+        P(lx1, b.h + 0.13 + lidLift * 0.8, b.z - 0.04),
+        P(lx1, b.h + 0.1, b.z + b.dd + 0.04),
+        P(lx0, b.h + 0.1, b.z + b.dd + 0.04),
+      ]
+      // the black bag bulging out under a propped lid
+      let bag = ''
+      let bagInk = ''
+      if (b.open) {
+        const [c0x, c0y] = P(b.x, b.h + 0.02, b.z)
+        const bw = b.w * 0.55 * s
+        const bagPts = spline(
+          [
+            [c0x - bw, c0y + s * 0.02],
+            [c0x - bw * 0.9, c0y - s * 0.18],
+            [c0x - bw * 0.2, c0y - s * 0.3],
+            [c0x + bw * 0.1, c0y - s * 0.42],
+            [c0x + bw * 0.35, c0y - s * 0.28],
+            [c0x + bw * 0.95, c0y - s * 0.16],
+            [c0x + bw, c0y + s * 0.02],
+          ],
+          { closed: true, step: 2 },
+        )
+        bag = poly(bagPts)
+        bagInk =
+          edges(
+            bagPts.filter((_, k) => k % 3 === 0),
+            { w: sw * 1.1, seed: 60 + i },
+          ) +
+          // the knot
+          brush(
+            densify(
+              [
+                [c0x + bw * 0.1, c0y - s * 0.42],
+                [c0x + bw * 0.25, c0y - s * 0.52],
+              ],
+              2,
+            ),
+            { w: sw * 1.4, taper: 0.3 },
+          )
+      }
+      // stencilled number + handle
+      const [hx, hy] = P(b.x, b.h - 0.12, b.z)
+      const handle = [
+        [hx - s * 0.18, hy],
+        [hx + s * 0.18, hy],
+        [hx + s * 0.18, hy + s * 0.06],
+        [hx - s * 0.18, hy + s * 0.06],
+      ]
+      const [nx, ny] = P(b.x, b.h * 0.5, b.z)
+      const [fx0, fy0] = box.front[0]
+      const [fx1] = box.front[1]
+      out.push(
+        <g key={i}>
+          <path
+            d={poly(box.side)}
+            fill={box.sideLit ? litOf(b.body, 0.1) : shadowOf(b.body, 0.5)}
+          />
+          <path
+            d={hatch(box.side, {
+              angle: 70,
+              gap: Math.max(2.5, s * 0.07),
+              seed: 70 + i,
+            })}
+            fill="none"
+            stroke={INK}
+            strokeWidth={f1(sw * 0.5)}
+            opacity="0.5"
+          />
+          <path d={poly(box.front)} fill={b.body} />
+          {fShade && (
+            <path
+              d={poly([
+                box.front[0],
+                P(b.x - b.w * 0.25, 0, b.z),
+                P(b.x - b.w * 0.25, b.h, b.z),
+                box.front[3],
+              ])}
+              fill={fShade}
+              opacity="0.6"
+            />
+          )}
+          {bag && <path d={bag} fill="#2a2724" />}
+          <path d={poly(lidTop)} fill={litOf(b.lid, 0.1)} />
+          <path d={poly(lidFront)} fill={b.lid} />
+          <path d={poly(handle)} fill={INK} />
+          <text
+            x={f1(nx)}
+            y={f1(ny)}
+            fontSize={f1(s * 0.24)}
+            textAnchor="middle"
+            fill="#efe4c7"
+            opacity="0.85"
+            fontFamily="Overpass, 'Arial Black', sans-serif"
+            fontWeight="800"
+          >
+            12
+          </text>
+          <path
+            d={
+              // contact puddle: the bin's spot-black foot on the concrete
+              ellipse((fx0 + fx1) / 2, fy0, (fx1 - fx0) * 0.55, s * 0.05) +
+              edges(box.front, {
+                w: sw * 1.3,
+                seed: 80 + i,
+                over: sw,
+                light: LIGHT,
+                min: 0.45,
+              }) +
+              edges(box.side, {
+                w: sw * 1.1,
+                seed: 82 + i,
+                light: LIGHT,
+                min: 0.45,
+              }) +
+              edges(lidFront, { w: sw, seed: 84 + i }) +
+              edges(lidTop, { w: sw * 0.8, seed: 86 + i }) +
+              bagInk +
+              // wheels peeking out at the bottom corners
+              circle(fx0 + s * 0.06, fy0 - s * 0.02, s * 0.07) +
+              circle(fx1 - s * 0.06, box.front[1][1] - s * 0.02, s * 0.07)
+            }
+            fill={INK}
+          />
+        </g>,
+      )
+    })
+  return out
+}
+
+function CrushedCan({ layout, at }) {
+  const [cx, cy] = layout.project(at.x, 0, at.z)
+  const s = layout.pxPerUnit(at.z)
+  const pts = [
+    [cx - s * 0.1, cy],
+    [cx + s * 0.08, cy - s * 0.02],
+    [cx + s * 0.1, cy - s * 0.1],
+    [cx - s * 0.09, cy - s * 0.09],
+  ]
   return (
     <g>
-      <ellipse
-        cx={n1(-0.1 * s)}
-        cy="0"
-        rx={n1(0.34 * s)}
-        ry={n1(0.07 * s)}
-        fill="rgba(43, 36, 88, 0.2)"
-      />
-      {/* base flange */}
-      <rect
-        x={n1(-w * 1.35)}
-        y={n1(-0.09 * s)}
-        width={n1(w * 2.7)}
-        height={n1(0.09 * s)}
-        rx={n1(0.03 * s)}
-        fill={RED}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-      />
-      {/* side nozzles */}
-      <rect
-        x={n1(-w * 1.75)}
-        y={n1(-0.42 * s)}
-        width={n1(w * 3.5)}
-        height={n1(0.13 * s)}
-        rx={n1(0.05 * s)}
-        fill={RED}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-      />
-      {/* barrel */}
+      <path d={poly(pts)} fill={SIGNAL} />
       <path
-        d={`M${n1(-w)},${n1(-0.08 * s)} L${n1(-w * 0.92)},${n1(bodyTop)} L${n1(
-          w * 0.92,
-        )},${n1(bodyTop)} L${n1(w)},${n1(-0.08 * s)} Z`}
-        fill={RED}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M${n1(-w * 0.92)},${n1(-0.1 * s)} L${n1(-w * 0.86)},${n1(
-          bodyTop + sw,
-        )} L${n1(-w * 0.45)},${n1(bodyTop + sw)} L${n1(-w * 0.5)},${n1(
-          -0.1 * s,
-        )} Z`}
-        fill={DARK}
-      />
-      <path
-        d={`M${n1(w * 0.3)},${n1(-0.14 * s)} L${n1(w * 0.3)},${n1(
-          bodyTop + 0.06 * s,
-        )}`}
-        stroke={LIT}
-        strokeWidth={n1(w * 0.22)}
-        strokeLinecap="round"
-      />
-      {/* front cap */}
-      <circle
-        cx="0"
-        cy={n1(-0.33 * s)}
-        r={n1(w * 0.42)}
-        fill={shade(RED, -0.12)}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.8)}
-      />
-      {/* collar + dome + nut */}
-      <rect
-        x={n1(-w * 1.15)}
-        y={n1(bodyTop - 0.05 * s)}
-        width={n1(w * 2.3)}
-        height={n1(0.07 * s)}
-        rx={n1(0.03 * s)}
-        fill={RED}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-      />
-      <path
-        d={`M${n1(-w * 0.92)},${n1(bodyTop - 0.05 * s)} Q${n1(-w * 0.9)},${n1(
-          bodyTop - 0.26 * s,
-        )} 0,${n1(bodyTop - 0.27 * s)} Q${n1(w * 0.9)},${n1(
-          bodyTop - 0.26 * s,
-        )} ${n1(w * 0.92)},${n1(bodyTop - 0.05 * s)} Z`}
-        fill={RED}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M${n1(w * 0.15)},${n1(bodyTop - 0.2 * s)} Q${n1(w * 0.55)},${n1(
-          bodyTop - 0.18 * s,
-        )} ${n1(w * 0.68)},${n1(bodyTop - 0.09 * s)}`}
-        fill="none"
-        stroke={LIT}
-        strokeWidth={n1(w * 0.18)}
-        strokeLinecap="round"
-      />
-      <rect
-        x={n1(-w * 0.28)}
-        y={n1(bodyTop - 0.34 * s)}
-        width={n1(w * 0.56)}
-        height={n1(0.08 * s)}
-        rx={n1(0.02 * s)}
-        fill={shade(RED, -0.12)}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.8)}
+        d={
+          edges(pts, { w: Math.max(0.9, s * 0.03), seed: 90 }) +
+          brush(
+            [
+              [cx - s * 0.02, cy - s * 0.015],
+              [cx - s * 0.01, cy - s * 0.085],
+            ],
+            { w: Math.max(0.6, s * 0.018), taper: 0.3, seed: 91 },
+          )
+        }
+        fill={INK}
       />
     </g>
   )
 }
 
-// A ginger cat sitting on the sidewalk, watching Mike go by. s = px per metre.
-function Cat({ s, sw, face = 1 }) {
-  const FUR = '#ffa552'
-  const FUR_DARK = shade(FUR, -0.25)
-  const CREAM = '#fff1dc'
-  const u = 0.1 * s // one "cat unit" ≈ 10cm
+// Utility cabinet with a spray-painted FIX tag and peeling stickers.
+function Cabinet({ layout, b }) {
+  const s = layout.pxPerUnit(b.z)
+  const sw = Math.max(1, s * 0.05)
+  const box = boxAt(layout, b.x, b.z, b.w, b.h, b.dd)
+  const P = layout.project
+  const [fx, fy] = P(b.x, b.h * 0.42, b.z)
+  // vents + a door seam
+  let det = ''
+  for (let k = 0; k < 4; k++) {
+    const a = P(b.x + 0.12, b.h - 0.18 - k * 0.07, b.z)
+    const c = P(b.x + 0.38, b.h - 0.18 - k * 0.07, b.z)
+    det += edge(a, c, { w: sw * 0.6, seed: 100 + k })
+  }
+  det += edge(P(b.x, 0.08, b.z), P(b.x, b.h - 0.06, b.z), {
+    w: sw * 0.7,
+    seed: 110,
+  })
+  const r = rng(5)
+  // stickers: a couple of skewed little rectangles
+  const st = (u, v, w, h, rot) => {
+    const [x, y] = P(b.x + u, v, b.z)
+    const ww = w * s
+    const hh = h * s
+    const c = Math.cos(rot)
+    const sn = Math.sin(rot)
+    return [
+      [-ww / 2, -hh / 2],
+      [ww / 2, -hh / 2],
+      [ww / 2, hh / 2],
+      [-ww / 2, hh / 2],
+    ].map(([px, py]) => [x + px * c - py * sn, y + px * sn + py * c])
+  }
+  const s1 = st(-0.28, 1.0, 0.22, 0.13, -0.15)
+  const s2 = st(0.3, 0.32, 0.16, 0.16, 0.2 + r() * 0.1)
+  const [fx0, fy0] = box.front[0]
+  const [fx1] = box.front[1]
   return (
-    <g transform={`scale(${face},1)`}>
-      <ellipse
-        cx={n1(-0.5 * u)}
-        cy="0"
-        rx={n1(2.6 * u)}
-        ry={n1(0.5 * u)}
-        fill="rgba(43, 36, 88, 0.2)"
-      />
-      {/* tail, curling up from behind */}
-      <path
-        className="px-tail"
-        d={`M${n1(1.1 * u)},${n1(-0.4 * u)} C${n1(2.8 * u)},${n1(
-          -0.4 * u,
-        )} ${n1(3.1 * u)},${n1(-2.2 * u)} ${n1(2.4 * u)},${n1(-3.3 * u)}`}
-        fill="none"
+    <g>
+      <path d={poly(box.side)} fill={mix(SAGE, '#fff1cf', 0.15)} />
+      <path d={poly(box.front)} fill={mix(SAGE, '#7d8a7f', 0.4)} />
+      <path d={poly(box.top)} fill={mix(SAGE, '#fff1cf', 0.3)} />
+      <path d={poly(s1)} fill="#efe4c7" />
+      <path d={poly(s2)} fill={ACID} />
+      <text
+        x={f1(fx)}
+        y={f1(fy)}
+        fontSize={f1(s * 0.52)}
+        textAnchor="middle"
+        fill={SIGNAL}
         stroke={INK}
-        strokeWidth={n1(0.62 * u + sw * 2)}
-        strokeLinecap="round"
-      />
+        strokeWidth={f1(sw * 0.9)}
+        paintOrder="stroke"
+        transform={`rotate(-8 ${f1(fx)} ${f1(fy)})`}
+        fontFamily="'Permanent Marker', 'Comic Sans MS', cursive"
+      >
+        FIX
+      </text>
       <path
-        className="px-tail"
-        d={`M${n1(1.1 * u)},${n1(-0.4 * u)} C${n1(2.8 * u)},${n1(
-          -0.4 * u,
-        )} ${n1(3.1 * u)},${n1(-2.2 * u)} ${n1(2.4 * u)},${n1(-3.3 * u)}`}
-        fill="none"
-        stroke={FUR}
-        strokeWidth={n1(0.62 * u)}
-        strokeLinecap="round"
+        d={
+          ellipse((fx0 + fx1) / 2, fy0, (fx1 - fx0) * 0.55, s * 0.05) +
+          edges(box.front, {
+            w: sw * 1.3,
+            seed: 120,
+            over: sw * 1.2,
+            light: LIGHT,
+            min: 0.45,
+          }) +
+          edges(box.side, { w: sw, seed: 121, light: LIGHT, min: 0.45 }) +
+          edges(box.top, { w: sw * 0.8, seed: 122 }) +
+          edges(s1, { w: sw * 0.5, seed: 123 }) +
+          edges(s2, { w: sw * 0.5, seed: 124 }) +
+          det
+        }
+        fill={INK}
       />
-      {/* body: a soft pear */}
-      <path
-        d={`M${n1(-1.5 * u)},0 C${n1(-1.9 * u)},${n1(-1.4 * u)} ${n1(
-          -1.2 * u,
-        )},${n1(-3 * u)} 0,${n1(-3 * u)} C${n1(1.2 * u)},${n1(-3 * u)} ${n1(
-          1.9 * u,
-        )},${n1(-1.4 * u)} ${n1(1.5 * u)},0 Z`}
-        fill={FUR}
-        stroke={INK}
-        strokeWidth={n1(sw)}
-        strokeLinejoin="round"
-      />
-      <path
-        d={`M${n1(-1.45 * u)},${n1(-0.1 * u)} C${n1(-1.8 * u)},${n1(
-          -1.3 * u,
-        )} ${n1(-1.3 * u)},${n1(-2.5 * u)} ${n1(-0.7 * u)},${n1(
-          -2.8 * u,
-        )} C${n1(-1 * u)},${n1(-2 * u)} ${n1(-1 * u)},${n1(-1 * u)} ${n1(
-          -0.8 * u,
-        )},${n1(-0.1 * u)} Z`}
-        fill={FUR_DARK}
-      />
-      <path
-        d={`M${n1(-0.55 * u)},${n1(-0.1 * u)} Q0,${n1(-2.2 * u)} ${n1(
-          0.55 * u,
-        )},${n1(-0.1 * u)} Z`}
-        fill={CREAM}
-      />
-      {/* front paws */}
-      <ellipse
-        cx={n1(-0.45 * u)}
-        cy={n1(-0.18 * u)}
-        rx={n1(0.38 * u)}
-        ry={n1(0.24 * u)}
-        fill={CREAM}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.8)}
-      />
-      <ellipse
-        cx={n1(0.45 * u)}
-        cy={n1(-0.18 * u)}
-        rx={n1(0.38 * u)}
-        ry={n1(0.24 * u)}
-        fill={CREAM}
-        stroke={INK}
-        strokeWidth={n1(sw * 0.8)}
-      />
-      {/* head */}
-      <g transform={`translate(0,${n1(-3.2 * u)})`}>
-        <path
-          d={`M${n1(-1.15 * u)},${n1(-0.3 * u)} L${n1(-1.05 * u)},${n1(
-            -1.55 * u,
-          )} L${n1(-0.25 * u)},${n1(-0.95 * u)} Z`}
-          fill={FUR}
-          stroke={INK}
-          strokeWidth={n1(sw)}
-          strokeLinejoin="round"
-        />
-        <path
-          d={`M${n1(1.15 * u)},${n1(-0.3 * u)} L${n1(1.05 * u)},${n1(
-            -1.55 * u,
-          )} L${n1(0.25 * u)},${n1(-0.95 * u)} Z`}
-          fill={FUR}
-          stroke={INK}
-          strokeWidth={n1(sw)}
-          strokeLinejoin="round"
-        />
-        <path
-          d={`M${n1(0.95 * u)},${n1(-0.55 * u)} L${n1(0.95 * u)},${n1(
-            -1.2 * u,
-          )} L${n1(0.5 * u)},${n1(-0.9 * u)} Z`}
-          fill="#ff9db8"
-        />
-        <ellipse
-          cx="0"
-          cy="0"
-          rx={n1(1.25 * u)}
-          ry={n1(1.05 * u)}
-          fill={FUR}
-          stroke={INK}
-          strokeWidth={n1(sw)}
-        />
-        <path
-          d={`M${n1(-0.4 * u)},${n1(-1.0 * u)} L${n1(-0.3 * u)},${n1(
-            -0.6 * u,
-          )} M0,${n1(-1.05 * u)} L0,${n1(-0.62 * u)} M${n1(0.4 * u)},${n1(
-            -1.0 * u,
-          )} L${n1(0.3 * u)},${n1(-0.6 * u)}`}
-          stroke={FUR_DARK}
-          strokeWidth={n1(0.14 * u)}
-          strokeLinecap="round"
-        />
-        <ellipse
-          cx="0"
-          cy={n1(0.42 * u)}
-          rx={n1(0.62 * u)}
-          ry={n1(0.42 * u)}
-          fill={CREAM}
-        />
-        <g className="px-blink">
-          <ellipse
-            cx={n1(-0.45 * u)}
-            cy={n1(-0.08 * u)}
-            rx={n1(0.14 * u)}
-            ry={n1(0.2 * u)}
-            fill={INK}
-          />
-          <ellipse
-            cx={n1(0.45 * u)}
-            cy={n1(-0.08 * u)}
-            rx={n1(0.14 * u)}
-            ry={n1(0.2 * u)}
-            fill={INK}
-          />
-        </g>
-        <path
-          d={`M${n1(-0.12 * u)},${n1(0.2 * u)} L${n1(0.12 * u)},${n1(
-            0.2 * u,
-          )} L0,${n1(0.34 * u)} Z`}
-          fill="#ff7b9c"
-        />
-        <path
-          d={`M${n1(-0.28 * u)},${n1(0.48 * u)} Q${n1(-0.14 * u)},${n1(
-            0.62 * u,
-          )} 0,${n1(0.44 * u)} Q${n1(0.14 * u)},${n1(0.62 * u)} ${n1(
-            0.28 * u,
-          )},${n1(0.48 * u)}`}
-          fill="none"
-          stroke={INK}
-          strokeWidth={n1(sw * 0.6)}
-          strokeLinecap="round"
-        />
-        <g
-          stroke={INK}
-          strokeWidth={n1(sw * 0.4)}
-          strokeLinecap="round"
-          opacity="0.7"
-        >
-          <path
-            d={`M${n1(-0.7 * u)},${n1(0.35 * u)} L${n1(-1.6 * u)},${n1(
-              0.2 * u,
-            )} M${n1(-0.7 * u)},${n1(0.5 * u)} L${n1(-1.55 * u)},${n1(
-              0.62 * u,
-            )}`}
-          />
-          <path
-            d={`M${n1(0.7 * u)},${n1(0.35 * u)} L${n1(1.6 * u)},${n1(
-              0.2 * u,
-            )} M${n1(0.7 * u)},${n1(0.5 * u)} L${n1(1.55 * u)},${n1(0.62 * u)}`}
-          />
-        </g>
-      </g>
     </g>
   )
 }
 
-// Little extras that make the street feel lived-in. These are drawn over the
-// houses and trees (but under Mike), so they only live in the sky or in the
-// very front of the picture, and never in the middle where Mike walks.
+// ========================================================= sneakers
+
+// A high-top in side view, local units (toe toward +x, sole on y = 0,
+// collar up at y ≈ -0.8), as [upper, sole stripe, toe cap] polygons.
+const HT_UPPER = [
+  [0.02, -0.06],
+  [0.98, -0.06],
+  [1.06, -0.16],
+  [0.98, -0.3],
+  [0.62, -0.42],
+  [0.42, -0.78],
+  [0.06, -0.82],
+  [-0.02, -0.4],
+]
+const HT_SOLE = [
+  [0, 0.04],
+  [1.02, 0.04],
+  [1.09, -0.12],
+  [0.98, -0.08],
+  [0.02, -0.08],
+]
+const HT_CAP = [
+  [0.78, -0.07],
+  [1.03, -0.07],
+  [1.06, -0.16],
+  [0.98, -0.27],
+  [0.8, -0.2],
+]
+
+// A pair of sneakers slung over the service drop by their laces, hanging
+// `t` of the way along it.
+function WireSneakers({ layout, wire, t = 0.24 }) {
+  const [hx, hy] = layout.project(...onSpan(wire, t))
+  const wz = onSpan(wire, t)[2]
+  const k = layout.pxPerUnit(wz) * 0.5 // shoe length in px (a touch oversized so it reads)
+  const w = Math.max(0.9, k * 0.075)
+  // each shoe hangs collar-up, toe down, swinging a little apart
+  const shoe = (dx, drop, rot, seed, flip = 1) => {
+    const c = Math.cos((rot * Math.PI) / 180)
+    const s = Math.sin((rot * Math.PI) / 180)
+    // pivot at the collar (0.2, -0.8); flip = -1 mirrors the shoe (toe left)
+    const T = ([x, y]) => {
+      const lx = (x - 0.2) * k * flip
+      const ly = (y + 0.8) * k
+      return [hx + dx + lx * c - ly * s, hy + drop + lx * s + ly * c]
+    }
+    const up = HT_UPPER.map(T)
+    let laces = ''
+    for (let i = 0; i < 3; i++) {
+      const y0 = -0.7 + i * 0.1
+      laces += brush(
+        [T([0.36 + i * 0.05, y0]), T([0.5 + i * 0.05, y0 + 0.08])],
+        { w: w * 0.6, taper: 0.3, seed: seed + 10 + i },
+      )
+    }
+    const collar = T([0.4, -0.78])
+    return {
+      upper: poly(up),
+      sole: poly(HT_SOLE.map(T)),
+      cap: poly(HT_CAP.map(T)),
+      ink:
+        edges(up, { w, seed, over: 0.6, light: LIGHT, min: 0.5 }) +
+        edges(HT_SOLE.map(T), { w: w * 0.8, seed: seed + 1, over: 0.4 }) +
+        laces +
+        // the laces up to the wire
+        brush(
+          spline([
+            collar,
+            [(collar[0] + hx) / 2 + dx * 0.2, (collar[1] + hy) / 2],
+            [hx, hy],
+          ]),
+          { w: w * 0.55, taper: 0.1, head: 0.2, tail: 0.2, seed: seed + 3 },
+        ),
+    }
+  }
+  // hung by the laces through the top eyelets, they hang nearly upright,
+  // heels together, toes apart
+  const A = shoe(-k * 0.12, k * 0.42, 14, 901, -1)
+  const B = shoe(k * 0.12, k * 0.56, -10, 905)
+  return (
+    <g>
+      <path d={A.upper + B.upper} fill="#efe6cf" />
+      <path d={A.cap + B.cap} fill="#d9cdb0" />
+      <path d={A.sole + B.sole} fill={SIGNAL} />
+      <path d={A.ink + B.ink} fill={INK} />
+    </g>
+  )
+}
+
+// ============================================================ Extras
+
+// Everything drawn over the depth-sorted houses, trees and poles (but under
+// Mike): the clutter at the near end of the street, the power lines for the
+// whole street, the sneakers on the service drop, birds on a wire, the
+// hydrant and its cat, and the flock in the open sky.
 export const Extras = memo(function Extras({ layout }) {
   if (!layout) return null
-  const { W, hy, t, bands, lat, streetSign } = layout
+  const { W, hy, t, lamps, project: P } = layout
+  const S = spots(layout)
+  const drop = serviceDrop(layout)
+  const wires = wirePath(layout, drop)
+
+  // a little flock gliding across open sky, always clear of the big cloud
+  // (Sky.js): on desktops the cumulus' flat belly is at y = 300 (it only ever
+  // slides sideways), so the flock glides 45+ units under it, over the far end
+  // of the street and short of the right-hand roofs; on phones the cumulus
+  // fills the band under the intro down to at most hy - 50, so the flock
+  // skims the hazy ridge just over the horizon, under its belly.
   const k = Math.min(1, Math.max(0, (t - 0.22) / 0.4))
   const lerp = (a, b) => a + (b - a) * k
-
-  // a little flock gliding across the open sky on the right
-  const p = Math.min(1, t / 0.2)
-  // its resting spot (also where it sits with reduced motion) is the clear sky
-  // between the big cloud and the sun
-  const fx = lerp(W * (0.6 + 0.02 * p), W * 0.58)
-  const fy = lerp(hy - 200 - 15 * p, 300)
-  const bs = lerp(7, 10)
+  const fx = lerp(W * 0.5, W * 0.53)
+  const fy = lerp(hy - 30, 372)
+  const bs = lerp(5, 10)
+  const sq = lerp(0.6, 1) // phones: a flatter formation for the thin band
   const glide = {
-    '--px-x0': `${n1(lerp(-0.3 * W, -220))}px`,
-    '--px-x1': `${n1(lerp(0.26 * W, 260))}px`,
+    '--px-x0': `${f1(lerp(-0.2 * W, -220))}px`,
+    '--px-x1': `${f1(lerp(0.18 * W, 170))}px`,
+    '--px-y0': `${f1(lerp(0, 18))}px`,
+    '--px-y1': `${f1(lerp(-4, -20))}px`,
   }
-  const birds = [
+  const flock = [
     [0, 0, 1],
     [-2.6, 1.3, 0.8],
     [2.3, 1.9, 0.85],
     [-1.2, 2.9, 0.7],
   ]
 
-  // a hydrant (and its cat) on the right-hand curb, just behind the street sign
-  const hz =
-    (streetSign ? streetSign.z : layout.zBottom * 1.3) +
-    (layout.nav === 'yard' ? 2.6 : 2.4)
-  const hxw = bands.curb + 0.32 * lat
-  const [hx, hyy] = layout.project(hxw, 0, hz)
-  const hs = layout.pxPerUnit(hz)
-  const catZ = hz - 0.35
-  const [cx, cy] = layout.project(hxw + 0.62, 0, catZ)
-  const cs = layout.pxPerUnit(catZ)
-  const sw = layout.stroke(hz, 0.8)
+  // birds perched on the outer right-hand wire where it swoops in toward the
+  // camera from the nearest pole, in the open sky right of that pole
+  const right = lamps.filter((l) => l.x > 0).sort((a, b) => a.z - b.z)
+  let birds = ''
+  if (right.length) {
+    const near = taps(right[0])[2]
+    const span = [[near[0], near[1], near[2] - 16], near, 0.9]
+    ;[
+      [0.78, -1, 1],
+      [0.84, 1, 2],
+      [0.91, -1, 3],
+    ].forEach(([bt, face, seed]) => {
+      const q = onSpan(span, bt)
+      const [bx, by] = P(...q)
+      const bk = layout.pxPerUnit(q[2]) * 0.3
+      if (bk > 1.2) birds += perched(bx, by, bk, face, seed)
+    })
+  }
+
+  // the hydrant (and its cat) on the right-hand curb, just behind the street sign
+  const [hx, hyy] = P(S.hydrant.x, 0, S.hydrant.z)
+  const hyd = drawHydrant(hx, hyy, layout.pxPerUnit(S.hydrant.z))
+  const [cx, cy] = P(S.cat.x, 0, S.cat.z)
+  const face = -1
+  const cat = drawCat(layout.pxPerUnit(S.cat.z), face)
 
   return (
-    <g className="extras">
-      <style>{CSS}</style>
-      <g transform={`translate(${n1(fx)},${n1(fy)})`}>
-        <g className="px-flock" style={glide}>
-          {birds.map(([bx, by, sc], i) => (
-            <Bird key={i} x={bx * bs * 2} y={by * bs * 2} size={bs * sc} />
-          ))}
+    <>
+      <g className="px-clutter">
+        <Bins layout={layout} list={S.bins} />
+        <CrushedCan layout={layout} at={S.can} />
+        <Cabinet layout={layout} b={S.box} />
+      </g>
+      {/* (Check scripts read g.extras > g as [flock, hydrant, cat, …].) */}
+      <g className="extras">
+        <style>{CSS}</style>
+        <path d={wires} fill={INK} />
+        <g transform={`translate(${f1(fx)},${f1(fy)})`}>
+          <g className="px-flock" style={glide}>
+            {flock.map(([bx, by, sc], i) => (
+              <path
+                key={i}
+                className="px-flap"
+                d={flyingBird(bx * bs * 2, by * bs * 2 * sq, bs * sc, i * 5)}
+                fill={INK}
+              />
+            ))}
+          </g>
         </g>
+        <g>
+          <path d={hyd.red} fill={HYD} />
+          <path d={hyd.sh} fill={HYD_SH} />
+          <path d={hyd.lit} fill={HYD_LIT} />
+          <path d={hyd.cap} fill={HYD_CAP} />
+          <path d={hyd.ink} fill={INK} />
+        </g>
+        <g transform={`translate(${f1(cx)},${f1(cy)}) scale(${face},1)`}>
+          <g className="px-tail">
+            <path d={cat.tail.fill} fill={FUR} />
+            <path d={cat.tail.shade} fill={FUR_SH} />
+            <path d={cat.tail.ink} fill={INK} />
+          </g>
+          <path d={cat.fur} fill={FUR} />
+          <path d={cat.shade} fill={FUR_SH} />
+          <path d={cat.ears} fill={FUR_EAR} />
+          <path d={cat.bib} fill={CAT_BIB} />
+          <path className="px-blink" d={cat.eyes} fill={CAT_EYE} />
+          <path d={cat.ink} fill={INK} />
+        </g>
+        {drop && <WireSneakers layout={layout} wire={drop} t={0.24} />}
+        {birds && <path d={birds} fill={INK} />}
       </g>
-      <g transform={`translate(${n1(hx)},${n1(hyy)})`}>
-        <Hydrant s={hs} sw={sw} />
-      </g>
-      <g transform={`translate(${n1(cx)},${n1(cy)})`}>
-        <Cat s={cs} sw={sw} face={-1} />
-      </g>
-    </g>
+    </>
   )
 })

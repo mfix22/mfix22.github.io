@@ -1,6 +1,31 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
-import { INK } from './palette'
+import {
+  LIGHT,
+  blob,
+  brush,
+  circle,
+  densify,
+  edges,
+  formShadow,
+  hexToRgb,
+  mixHex,
+  outline,
+  poly,
+  rng,
+  spline,
+} from './ink'
+import {
+  INK,
+  METAL,
+  PAPER,
+  RUST,
+  SIGNAL,
+  WOOD,
+  WOOD_SH,
+  litOf,
+  shadowOf,
+} from './palette'
 import styles from './Overlays.module.css'
 
 // HTML controls that sit on top of the SVG scene at projected ground points:
@@ -48,6 +73,117 @@ function useReportFocusOnUnmount(ref, onGone) {
   }, [ref])
 }
 
+// ------------------------------------------------------------ painted signs
+
+const PLY = '#c9a46a' // the raw plywood board
+const PLY_GRAIN = '#8c6a43'
+const PAINT = '#efe4c7' // the cream paint slopped on for the lettering
+
+const luminance = (hex) => {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const x = luminance(a)
+  const y = luminance(b)
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+// A house's sign colour, darkened toward ink just enough to letter cream
+// paint legibly: WCAG AA for normal-size text with real headroom (5.5, not
+// 4.5), because a small two-line board's line boxes run past the paint field
+// onto the raw plywood and the board's inked edge.
+export function legible(hex, bg = PAINT, min = 5.5) {
+  let c = hex
+  for (let t = 0.1; contrast(c, bg) < min && t <= 1; t += 0.1)
+    c = mixHex(hex, INK, t)
+  return c
+}
+
+// A hand-painted plywood board in a 200 × 84 box (stretched to the HTML
+// board behind the label): a rough-sawn board with grain strokes, a cream
+// paint field that doesn't quite reach the edges, nail heads and brush ink
+// that's heavier on the side away from the sun. Seeded per sign.
+const BW = 200
+const BH = 84
+
+function plyGeometry(seed) {
+  const r = rng(seed)
+  const j = () => (r() - 0.5) * 5
+  const board = [
+    [6 + j(), 7 + j()],
+    [BW * 0.5, 4 + j()],
+    [BW - 5 + j(), 8 + j()],
+    [BW - 7 + j(), BH - 7 + j()],
+    [BW * 0.55, BH - 4 + j()],
+    [7 + j(), BH - 8 + j()],
+  ]
+  const paint = spline(
+    [
+      [17, 15],
+      [70, 11],
+      [130, 14],
+      [184, 12],
+      [188, 42],
+      [183, 72],
+      [120, 75],
+      [60, 71],
+      [14, 74],
+      [16, 44],
+    ].map(([x, y]) => [x + j() * 0.6, y + j() * 0.6]),
+    { closed: true, step: 5 },
+  )
+  let grain = ''
+  for (let i = 0; i < 6; i++) {
+    const yy = 12 + i * 12 + r() * 4
+    grain += brush(
+      densify(
+        [
+          [10 + r() * 20, yy],
+          [BW - 12 - r() * 30, yy + (r() - 0.5) * 4],
+        ],
+        10,
+      ),
+      { w: 1.2, taper: 0.4, seed: seed + i },
+    )
+  }
+  const nails = [
+    [15, 15],
+    [BW - 15, 16],
+    [15, BH - 15],
+    [BW - 16, BH - 14],
+  ]
+  return {
+    board: poly(board),
+    grain,
+    paint: poly(paint),
+    ink:
+      edges(board, { w: 5, seed: seed + 3, over: 3, light: LIGHT, min: 0.4 }) +
+      nails.map(([x, y]) => circle(x, y, 2.6)).join(''),
+  }
+}
+
+function PlyBoard({ seed }) {
+  const g = useMemo(() => plyGeometry(seed), [seed])
+  return (
+    <svg
+      className={styles.ply}
+      viewBox={`0 0 ${BW} ${BH}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={g.board} fill={PLY} />
+      <path d={g.grain} fill={PLY_GRAIN} opacity="0.6" />
+      <path d={g.paint} fill={PAINT} />
+      <path d={g.ink} fill={INK} />
+    </svg>
+  )
+}
+
 // A little drawn envelope that sits on the text baseline like a letter.
 function Envelope() {
   return (
@@ -65,7 +201,7 @@ function Envelope() {
         width="19"
         height="14"
         rx="2.5"
-        fill="#fffaf0"
+        fill={PAPER}
         stroke="currentColor"
         strokeWidth="2.4"
         strokeLinejoin="round"
@@ -106,7 +242,8 @@ const SIGN_GAP = 4
 // Signs are sized by depth relative to the nearest one (`zNear`, `nearScale`),
 // so they recede with the street. Placement (CSS px):
 //  - hard limits: the board stays on the lawn side of the middle of the
-//    sidewalk (`roadX`, at the sign's own depth), the whole sign (board and
+//    sidewalk (`roadX`, at the sign's own depth; `wallX` is its house's
+//    street wall there, where its shadow ends), the whole sign (board and
 //    stakes) stays off Mike's box, and it stays 8px inside the screen;
 //  - soft: it steps out from behind lamp posts nearer the camera (the HTML
 //    always draws on top, which would look wrong), preferably away from the
@@ -124,6 +261,7 @@ export function YardSign({
   zNear,
   nearScale,
   roadX,
+  wallX,
   lamps,
   mike,
   nearer,
@@ -146,6 +284,17 @@ export function YardSign({
   const ax = house.sign.x * scale
   const ay = house.sign.y * scale
   const side = house.side
+  // How far left of its anchor the sign's cast shadow may run (CSS px): to
+  // the street wall of its own house on the left, and not across Mike (who
+  // stands in front of that ground) on the right.
+  const room =
+    side < 0
+      ? wallX != null
+        ? ax - wallX
+        : null
+      : mike && ay > mike.top && ay < mike.bottom
+      ? ax - mike.right
+      : null
 
   useEffect(() => {
     const el = ref.current
@@ -331,10 +480,13 @@ export function YardSign({
         ...place(house.sign, scale),
         zIndex: layer,
         '--k': k.toFixed(3),
-        '--sign': house.colors.sign,
+        '--sign': legible(house.colors.sign),
+        // a one-word board gets big brush letters, longer titles two lines
+        '--fs': section.title.length <= 8 ? 1.6 : 1,
         '--tilt': `${tiltFor(house.seed + 3).toFixed(2)}deg`,
         '--dx': `${fit.dx.toFixed(1)}px`,
         '--lift': `${fit.lift.toFixed(1)}px`,
+        '--room': room == null ? undefined : `${room.toFixed(1)}px`,
       }}
       onClick={() => onOpen(section.index)}
       onMouseEnter={() => onHover(section.index)}
@@ -344,8 +496,10 @@ export function YardSign({
       aria-haspopup="dialog"
       aria-controls={`card-${section.slug}`}
     >
+      {/* (the label must stay the board's first child: measure() reads it) */}
       <span className={styles.signBoard}>
         <span className={styles.signText}>{section.title}</span>
+        <PlyBoard seed={house.seed} />
       </span>
       <span className={styles.stakes} aria-hidden="true" />
     </button>
@@ -671,7 +825,7 @@ export function Signpost({
                 nudge === section.index && styles.nudge,
               )}
               style={{
-                '--sign': house.colors.sign,
+                '--sign': legible(house.colors.sign),
                 '--tilt': `${tiltFor(i + 1, 2.4).toFixed(2)}deg`,
               }}
               onClick={() => onOpen(section.index)}
@@ -691,7 +845,7 @@ export function Signpost({
             <a
               className={styles.board}
               href={mail.href}
-              style={{ '--sign': '#fff7ec', '--tilt': '-1.2deg' }}
+              style={{ '--sign': INK, '--tilt': '-1.2deg' }}
             >
               <span className={styles.boardFace}>
                 Say hi
@@ -765,15 +919,167 @@ export function StreetSign({
   )
 }
 
-const BOX = '#4f8cff'
-const BOX_SHADE = '#3567d8'
-const BOX_LIGHT = '#9cc0ff'
-const WOOD = '#b07a4f'
-const WOOD_SHADE = '#8a5a39'
-const FLAG = '#ff4d5e'
+// ----------------------------------------------------------------- mailbox
 
-// A classic rural mailbox on a post: the mailto link. Hover/focus raises the
-// flag and a letter pops up; touch screens always show the "Say hi" tag.
+// A dented rural mailbox on a wooden post, drawn once in a 140 × 172 box:
+// galvanised metal with a hard shadow along its underside, a lit streak where
+// the low sun catches the curved top, a dent with a crease, a rust spot with
+// a drip, the stencilled FIX and a signal-red flag on its pivot.
+const MB_METAL_SH = shadowOf(METAL, 0.42)
+const MB_METAL_LIT = litOf(METAL, 0.3)
+const MB_DOOR = litOf(METAL, 0.16)
+
+const MAILBOX = (() => {
+  // the tunnel body seen side-on, door end to the right, with a dent in the top
+  const arc = []
+  for (let k = 0; k <= 12; k++) {
+    const a = Math.PI + (k / 12) * (Math.PI / 2)
+    arc.push([42 + Math.cos(a) * 30, 58 + Math.sin(a) * 30])
+  }
+  const body = [
+    ...densify(
+      [
+        [12, 88],
+        [12, 58],
+      ],
+      4,
+    ).slice(0, -1),
+    ...arc,
+    ...spline(
+      [
+        [42, 28, 1],
+        [66, 28.2],
+        [73, 30.4],
+        [80, 32.2],
+        [87, 30.2],
+        [94, 28.4],
+        [106, 28, 1],
+      ],
+      { step: 3 },
+    ).slice(1),
+    ...densify(
+      [
+        [106, 28],
+        [106, 88],
+      ],
+      4,
+    ).slice(1, -1),
+    ...densify(
+      [
+        [106, 88],
+        [12, 88],
+      ],
+      5,
+    ).slice(0, -1),
+  ]
+  const door = spline(
+    [
+      [106, 28, 1],
+      [117, 30],
+      [123.5, 44],
+      [124, 58, 1],
+      [124, 88, 1],
+      [106, 88, 1],
+    ],
+    { closed: true, step: 3 },
+  )
+  const post = [
+    [61, 92],
+    [77, 92],
+    [77.5, 170],
+    [60.5, 170],
+  ]
+  const plank = [
+    [46, 84],
+    [92, 84],
+    [92, 94],
+    [46, 94],
+  ]
+  // (left of the flag's pivot, where neither the arm nor the flag ever is)
+  const rust = blob(19.5, 69, 5.6, 7.5, { n: 12, rough: 0.3, seed: 5 })
+  const rustCore = blob(19, 71, 2.6, 3.6, { n: 9, rough: 0.3, seed: 8 })
+  return {
+    wood: poly(post) + poly(plank),
+    woodShade: poly([
+      [61, 92],
+      [67, 92],
+      [67, 170],
+      [60.5, 170],
+    ]),
+    body: poly(body),
+    shade: formShadow(body, { depth: 11, seed: 3 }),
+    lit: brush(
+      spline(
+        [
+          [19, 52],
+          [27, 39],
+          [42, 33],
+          [64, 32.5],
+        ],
+        { step: 3 },
+      ),
+      {
+        w: 3.4,
+        taper: 0.45,
+        seed: 4,
+      },
+    ),
+    rust:
+      poly(spline(rust, { closed: true, step: 2 })) +
+      // a drip running down from the spot
+      brush(
+        densify(
+          [
+            [20.5, 75],
+            [21, 86],
+          ],
+          1.5,
+        ),
+        {
+          w: 2.4,
+          taper: 0.6,
+          head: 0.9,
+          tail: 0.5,
+          seed: 6,
+        },
+      ),
+    rustCore: poly(spline(rustCore, { closed: true, step: 2 })),
+    door: poly(door),
+    ink:
+      outline(body, { w: 4.6, min: 0.32, gap: 1.1, seed: 9 }) +
+      outline(door, { w: 4, min: 0.35, gap: 1.1, seed: 11 }) +
+      edges(post, { w: 3.6, light: LIGHT, min: 0.45, seed: 13, over: 1 }) +
+      edges(plank, { w: 3.4, light: LIGHT, min: 0.45, seed: 17, over: 2 }) +
+      // the dent's crease and the door's handle
+      brush(
+        spline(
+          [
+            [71, 33.5],
+            [79, 36.5],
+            [88, 33],
+          ],
+          { step: 2 },
+        ),
+        {
+          w: 1.8,
+          taper: 0.5,
+          seed: 19,
+        },
+      ) +
+      edges(
+        [
+          [112, 56],
+          [119, 56],
+          [119, 68],
+          [112, 68],
+        ],
+        { w: 2.6, seed: 21 },
+      ),
+  }
+})()
+
+// A rural mailbox on a post: the mailto link. Hover/focus raises the flag
+// and a letter pops up; touch screens always show the "Say hi" tag.
 export function Mailbox({ at, scale, mail }) {
   if (!mail || !at) return null
   const k = sizeK(at.scale, scale, 0.85, 1.2)
@@ -791,93 +1097,45 @@ export function Mailbox({ at, scale, mail }) {
             y="40"
             width="46"
             height="31"
-            rx="3"
-            fill="#fffaf0"
+            rx="1.5"
+            fill={PAPER}
             stroke={INK}
-            strokeWidth="3.5"
+            strokeWidth="3.4"
           />
           <path
             d="M48,42 L69,58 L90,42"
             fill="none"
             stroke={INK}
-            strokeWidth="3"
+            strokeWidth="2.8"
             strokeLinejoin="round"
           />
-          <circle cx="82" cy="62" r="4" fill={FLAG} />
+          <rect x="79" y="58" width="8" height="8" fill={SIGNAL} />
         </g>
-        {/* post (sun from the upper right: shade on its left) */}
-        <rect x="61" y="88" width="16" height="82" fill={WOOD} />
-        <rect x="61" y="88" width="6" height="82" fill={WOOD_SHADE} />
-        <rect
-          x="61"
-          y="88"
-          width="16"
-          height="82"
-          fill="none"
-          stroke={INK}
-          strokeWidth="4"
-        />
-        <rect
-          x="46"
-          y="84"
-          width="46"
-          height="10"
-          rx="3"
-          fill={WOOD}
-          stroke={INK}
-          strokeWidth="4"
-        />
-        {/* body: a rounded tunnel seen side-on, door end facing the street */}
-        <path d="M12,88 V58 a30,30 0 0 1 30,-30 H106 V88 Z" fill={BOX} />
-        <path d="M12,74 H106 V88 H12 Z" fill={BOX_SHADE} />
-        <path
-          d="M22,56 a22,22 0 0 1 20,-18 H66"
-          fill="none"
-          stroke={BOX_LIGHT}
-          strokeWidth="5"
-          strokeLinecap="round"
-        />
-        <path
-          d="M12,88 V58 a30,30 0 0 1 30,-30 H106 V88 Z"
-          fill="none"
-          stroke={INK}
-          strokeWidth="4.5"
-          strokeLinejoin="round"
-        />
-        {/* the door, catching the sun */}
-        <path
-          d="M106,28 C118,28 124,42 124,58 V88 H106 Z"
-          fill={BOX_LIGHT}
-          stroke={INK}
-          strokeWidth="4.5"
-          strokeLinejoin="round"
-        />
-        <rect
-          x="112"
-          y="56"
-          width="8"
-          height="12"
-          rx="3"
-          fill="#fff"
-          stroke={INK}
-          strokeWidth="3"
-        />
-        {/* (clear of the flag's pole when it's raised, and of the flag when
-            it's down) */}
+        <path d={MAILBOX.wood} fill={WOOD} />
+        <path d={MAILBOX.woodShade} fill={WOOD_SH} />
+        <path d={MAILBOX.body} fill={METAL} />
+        <path d={MAILBOX.shade} fill={MB_METAL_SH} />
+        <path d={MAILBOX.lit} fill={MB_METAL_LIT} />
+        <path d={MAILBOX.rust} fill={RUST} />
+        <path d={MAILBOX.rustCore} fill={shadowOf(RUST, 0.45)} />
+        <path d={MAILBOX.door} fill={MB_DOOR} />
+        {/* the stencilled name (clear of the flag's arm when it's raised,
+            and of the flag when it's down), with a stencil bridge across */}
         <text
-          x="58"
-          y="64"
+          x="60"
+          y="66"
           textAnchor="middle"
-          fontSize="18"
-          fill="#fff"
-          stroke={INK}
-          strokeWidth="4"
-          paintOrder="stroke"
-          strokeLinejoin="round"
-          style={{ fontFamily: 'var(--font-display)', letterSpacing: '1px' }}
+          fontSize="19"
+          fill={INK}
+          opacity="0.88"
+          fontFamily="Overpass, 'Arial Black', sans-serif"
+          fontWeight="800"
+          letterSpacing="2"
         >
           FIX
         </text>
+        <path d="M44,58.6 H77 V60 H44 Z" fill={METAL} />
+        <path d={MAILBOX.ink} fill={INK} />
         {/* flag on its pivot: down along the box, up when there's mail */}
         <g className={styles.flag}>
           <rect
@@ -885,16 +1143,16 @@ export function Mailbox({ at, scale, mail }) {
             y="16"
             width="7"
             height="64"
-            rx="2.5"
-            fill={FLAG}
+            rx="1.5"
+            fill={SIGNAL}
             stroke={INK}
-            strokeWidth="3.5"
+            strokeWidth="3.2"
           />
           <path
-            d="M8,16 h26 v16 h-26 Z"
-            fill={FLAG}
+            d="M8,15 L34,16.5 L34,32 L9,31 Z"
+            fill={SIGNAL}
             stroke={INK}
-            strokeWidth="3.5"
+            strokeWidth="3.2"
             strokeLinejoin="round"
           />
         </g>
@@ -902,7 +1160,7 @@ export function Mailbox({ at, scale, mail }) {
           cx="30.5"
           cy="78"
           r="4"
-          fill="#fff"
+          fill={MB_DOOR}
           stroke={INK}
           strokeWidth="2.5"
         />

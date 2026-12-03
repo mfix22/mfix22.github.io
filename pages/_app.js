@@ -45,6 +45,15 @@ export default function App({ Component, pageProps }) {
           href="https://fonts.googleapis.com/css?family=Potta+One"
           rel="stylesheet"
         />
+        {/* the homepage street's hand-drawn type: the poster title (Knewave),
+            typewriter text (Courier Prime), painted signs (Permanent Marker)
+            and the street blades and house numbers (Overpass). Next's font
+            optimization inlines this CSS at build time and adds the
+            fonts.gstatic.com preconnect itself. */}
+        <link
+          href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Knewave&family=Overpass:wght@800&family=Permanent+Marker&display=swap"
+          rel="stylesheet"
+        />
       </Head>
       {children}
     </>

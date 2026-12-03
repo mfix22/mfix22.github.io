@@ -1,7 +1,10 @@
-/* HTML props layered on top of the SVG street: hand-painted yard signs, the
-   narrow-screen fingerpost, the street-name sign (social links) and the
-   mailbox. Everything scales with --k (set inline from the scene's depth) so
-   the props sit in the picture at the right size. */
+/* HTML props layered on top of the SVG street: hand-painted plywood yard
+   signs, the narrow-screen fingerpost, the weathered street-name sign (social
+   links) and the dented mailbox. Everything scales with --k (set inline from
+   the scene's depth) so the props sit in the picture at the right size.
+   Colours are palette.js's: INK #1b1511, WOOD #8d6a4b / WOOD_SH #5a4334,
+   plywood #c9a46a with cream paint #efe4c7, STREET_GREEN #2f6b47, METAL
+   #8e9493, ACID #c5d43a. */
 
 .srOnly {
   position: absolute !important;
@@ -18,16 +21,18 @@
 /* -------------------------------------------------------------- yard signs */
 
 .sign {
-  --ink: #231d3b;
-  --wood: #b07a4f;
-  --wood-shade: #8a5a39;
+  --ink: #1b1511;
+  --wood: #8d6a4b;
+  --wood-shade: #5a4334;
   --k: 1;
-  --sign: #ffd84d;
+  --sign: #a8302a;
   --tilt: 0deg;
   --dx: 0px;
   /* taller stakes, to stand clear of a nearer sign (Overlays.js) */
   --lift: 0px;
-  --bw: calc(2px + var(--k) * 1.4px);
+  /* how far left of the anchor its shadow may run (Overlays.js) */
+  --room: 9999px;
+  --bw: calc(1.5px + var(--k) * 1.2px);
   position: absolute;
   transform: translate(calc(-50% + var(--dx)), -100%);
   display: flex;
@@ -47,19 +52,49 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* soft contact shadow where the stakes go into the lawn */
+/* The sign's cast shadow, thrown by the same low sun as every shadow in the
+   SVG (ink.js SUN_GROUND: long, to the left, a touch toward the camera): a
+   hard-edged parallelogram running down-left from the right stake's foot,
+   about 1.45x the sign's height past the left stake (the board is ~48px tall
+   at --k 1), but never past its house's wall or across Mike (--room). INK at
+   the scene's CAST opacity. */
 .sign::after {
   content: '';
   position: absolute;
   z-index: -2;
-  left: 8%;
-  right: 8%;
-  bottom: calc(var(--k) * -3px);
+  right: 16%;
+  bottom: calc(var(--k) * -2px);
+  width: min(
+    calc(84% + 1.45 * (var(--k) * 78px + var(--lift))),
+    max(0px, calc(var(--room) + var(--dx) + 34%))
+  );
   height: calc(var(--k) * 7px);
-  border-radius: 50%;
-  background: rgba(43, 36, 88, 0.22);
+  background: rgba(27, 21, 17, 0.56);
+  transform-origin: 100% 0;
+  transform: rotate(-2.5deg) skewX(-68deg);
+  pointer-events: none;
 }
 
+/* a hard little contact blob where each stake goes into the lawn */
+.sign::before {
+  --blob: calc(var(--k) * 15px + var(--bw) * 2);
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: calc(18% - var(--k) * 3.5px);
+  right: calc(18% - var(--k) * 3.5px);
+  bottom: calc(var(--k) * -2.5px);
+  height: calc(var(--k) * 5px);
+  background:
+    radial-gradient(closest-side, rgba(27, 21, 17, 0.7) 90%, transparent 100%)
+      left / var(--blob) 100% no-repeat,
+    radial-gradient(closest-side, rgba(27, 21, 17, 0.7) 90%, transparent 100%)
+      right / var(--blob) 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The board is drawn by PlyBoard (.ply) behind the label. Its ink drop
+   shadow falls down-left, away from the low sun. */
 .signBoard {
   position: relative;
   display: grid;
@@ -70,43 +105,37 @@
   min-width: calc(var(--k) * 140px);
   max-width: calc(var(--k) * 152px);
   min-height: calc(var(--k) * 58px);
-  padding: calc(var(--k) * 7px) calc(var(--k) * 15px) calc(var(--k) * 8px);
-  background:
-    /* nail heads near each stake */
-    radial-gradient(
-      circle at calc(var(--k) * 8px) 50%,
-      rgba(35, 29, 59, 0.6) 0 1.5px,
-      transparent 2.1px
-    ),
-    radial-gradient(
-      circle at calc(100% - var(--k) * 8px) 50%,
-      rgba(35, 29, 59, 0.6) 0 1.5px,
-      transparent 2.1px
-    ),
-    /* sun catching the top edge of the plank */
-      linear-gradient(rgba(255, 255, 255, 0.45) 0 3px, transparent 3px),
-    var(--sign);
-  border: var(--bw) solid var(--ink);
-  border-radius: 9px 12px 8px 11px / 11px 8px 12px 9px;
-  box-shadow:
-    inset 0 0 0 calc(var(--k) * 3px) var(--sign),
-    inset 0 0 0 calc(var(--k) * 4.6px) rgba(255, 255, 255, 0.8),
-    3px 4px 0 var(--ink);
+  padding: calc(var(--k) * 7px) calc(var(--k) * 16px) calc(var(--k) * 8px);
+  filter: drop-shadow(
+    calc(var(--k) * -5px) calc(var(--k) * 4px) 0 rgba(27, 21, 17, 0.45)
+  );
   transform: rotate(var(--tilt));
   transform-origin: 50% 160%;
   transition:
     transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1),
-    box-shadow 0.24s ease;
+    filter 0.24s ease;
 }
 
+.ply {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* brush lettering in the house's colour (darkened for contrast in JS) */
 .signText {
   display: block;
-  font-family: var(--font-display);
-  font-size: max(12px, calc(var(--k) * 16px));
-  line-height: 1.12;
+  font-family: 'Permanent Marker', var(--font-display);
+  font-size: max(13px, calc(var(--k) * 15.5px * var(--fs, 1)));
+  line-height: 1.05;
   text-align: center;
   text-wrap: balance;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
+  color: var(--sign);
+  transform: rotate(-2deg);
 }
 
 /* two wooden stakes behind the board, poking out above it */
@@ -115,8 +144,8 @@
   z-index: -1;
   top: calc(var(--k) * -9px);
   bottom: 0;
-  left: calc(var(--k) * 4px);
-  right: calc(var(--k) * 4px);
+  left: 18%;
+  right: 18%;
   transform: rotate(var(--tilt));
   transform-origin: 50% 100%;
   pointer-events: none;
@@ -128,12 +157,12 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: calc(var(--k) * 7px);
+  width: calc(var(--k) * 8px);
   box-sizing: content-box;
-  background: linear-gradient(90deg, var(--wood-shade) 0 40%, var(--wood) 40%);
-  border: calc(var(--bw) - 0.5px) solid var(--ink);
+  background: linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
+  border: var(--bw) solid var(--ink);
   border-bottom: 0;
-  border-radius: 4px 4px 0 0;
+  border-radius: 2px 3px 0 0;
 }
 
 .stakes::before {
@@ -148,18 +177,14 @@
 .sign.hot .signBoard,
 .sign:focus-visible .signBoard {
   transform: rotate(calc(var(--tilt) - 4deg)) scale(1.07);
-  box-shadow:
-    inset 0 0 0 calc(var(--k) * 3px) var(--sign),
-    inset 0 0 0 calc(var(--k) * 4.6px) rgba(255, 255, 255, 0.8),
-    5px 7px 0 var(--ink);
+  filter: drop-shadow(
+    calc(var(--k) * -7px) calc(var(--k) * 7px) 0 rgba(27, 21, 17, 0.45)
+  );
 }
 
 .sign:active .signBoard {
-  transform: rotate(var(--tilt)) translate(1px, 3px) scale(0.97);
-  box-shadow:
-    inset 0 0 0 calc(var(--k) * 3px) var(--sign),
-    inset 0 0 0 calc(var(--k) * 4.6px) rgba(255, 255, 255, 0.8),
-    1px 1px 0 var(--ink);
+  transform: rotate(var(--tilt)) translate(-1px, 3px) scale(0.97);
+  filter: drop-shadow(-1px 1px 0 rgba(27, 21, 17, 0.45));
   transition-duration: 0.06s;
 }
 
@@ -170,11 +195,7 @@
 .sign:focus-visible .signBoard {
   outline: 3px solid #fff;
   outline-offset: 3px;
-  box-shadow:
-    inset 0 0 0 calc(var(--k) * 3px) var(--sign),
-    inset 0 0 0 calc(var(--k) * 4.6px) rgba(255, 255, 255, 0.8),
-    5px 7px 0 var(--ink),
-    0 0 0 9px var(--ink);
+  box-shadow: 0 0 0 9px var(--ink);
 }
 
 /* the one-time "these open!" hint */
@@ -203,9 +224,9 @@
 /* ----------------------------------------------- narrow screens: fingerpost */
 
 .signpost {
-  --ink: #231d3b;
-  --wood: #b07a4f;
-  --wood-shade: #8a5a39;
+  --ink: #1b1511;
+  --wood: #8d6a4b;
+  --wood-shade: #5a4334;
   --k: 1;
   --s: 1;
   --post: 46px;
@@ -227,19 +248,35 @@
   pointer-events: none;
 }
 
+/* the post's cast shadow, down-left like the yard signs' (see .sign::after),
+   with a hard contact blob at its foot */
 .signpost::after {
   content: '';
   position: absolute;
   z-index: -2;
-  left: 50%;
-  bottom: calc(var(--k) * -4px);
-  width: calc(var(--k) * 44px);
-  height: calc(var(--k) * 9px);
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: rgba(43, 36, 88, 0.25);
+  right: calc(50% - var(--k) * 8px);
+  bottom: calc(var(--k) * -2px);
+  width: calc(1.45 * (var(--post) + var(--lift)) + var(--k) * 70px);
+  height: calc(var(--k) * 7px);
+  background: rgba(27, 21, 17, 0.56);
+  transform-origin: 100% 0;
+  transform: rotate(-2.5deg) skewX(-68deg);
 }
 
+.signpost::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  bottom: calc(var(--k) * -2.5px);
+  width: calc(var(--k) * 20px);
+  height: calc(var(--k) * 5px);
+  transform: translateX(-55%);
+  border-radius: 50%;
+  background: rgba(27, 21, 17, 0.7);
+}
+
+/* the post's sawn-off top, with a cap nailed on */
 .finial {
   position: relative;
   z-index: 1;
@@ -247,9 +284,10 @@
   width: calc(var(--k) * 20px);
   height: calc(var(--k) * 12px);
   margin-bottom: calc(var(--k) * 2px);
-  background: linear-gradient(90deg, var(--wood-shade) 0 40%, var(--wood) 40%);
+  background: linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
   border: 3px solid var(--ink);
-  border-radius: 50% 50% 3px 3px / 80% 80% 3px 3px;
+  border-radius: 3px 5px 2px 2px;
+  transform: rotate(-3deg);
 }
 
 .post {
@@ -259,8 +297,14 @@
   top: calc(var(--k) * 8px);
   bottom: 0;
   width: calc(var(--k) * 11px);
-  transform: translateX(-50%);
-  background: linear-gradient(90deg, var(--wood-shade) 0 40%, var(--wood) 40%);
+  transform: translateX(-50%) rotate(0.8deg);
+  transform-origin: 50% 100%;
+  background: linear-gradient(
+      transparent 0 30%,
+      rgba(27, 21, 17, 0.35) 30% calc(30% + 1.5px),
+      transparent 0
+    ),
+    linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
   border: 3px solid var(--ink);
   border-bottom: 0;
 }
@@ -292,11 +336,13 @@
   padding-right: var(--off);
 }
 
-/* Arrow-shaped boards: the clip-path cuts the arrow, the stacked drop-shadows
-   on the (unclipped) button draw a cartoon outline around it. The button's
-   transparent padding stretches the tap target to 44px. */
+/* Arrow-shaped plywood boards: the clip-path saws the arrow out of the
+   plywood, the ::before is the cream paint slopped on inside it (with a
+   nail), and the stacked drop-shadows on the (unclipped) button ink an
+   outline round it plus a hard shadow down-left. The button's transparent
+   padding stretches the tap target to 44px. */
 .board {
-  --sign: #ffd84d;
+  --sign: #a8302a;
   --tilt: 0deg;
   --a: calc(var(--k) * 17px);
   position: relative;
@@ -312,7 +358,7 @@
   pointer-events: auto;
   filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
     drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
-    drop-shadow(3px 4px 0 var(--ink));
+    drop-shadow(-3px 3px 0 rgba(27, 21, 17, 0.5));
   transform: rotate(var(--tilt));
   transition: transform 0.22s cubic-bezier(0.3, 1.7, 0.5, 1);
   touch-action: manipulation;
@@ -320,6 +366,8 @@
 }
 
 .boardFace {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -327,18 +375,33 @@
   min-height: calc(var(--s) * 38px);
   min-width: min(calc(var(--k) * 132px), calc(var(--avail) - var(--off)));
   max-width: min(calc(var(--k) * 186px), calc(var(--avail) - var(--off)));
+  /* plywood with a few grain lines */
   background: linear-gradient(
-      rgba(255, 255, 255, 0.45) 0 3px,
-      transparent 3px calc(100% - 5px),
-      rgba(43, 36, 88, 0.14) calc(100% - 5px)
+      176deg,
+      transparent 0 22%,
+      rgba(140, 106, 67, 0.55) 22% calc(22% + 1px),
+      transparent 0 64%,
+      rgba(140, 106, 67, 0.45) 64% calc(64% + 1px),
+      transparent 0
     ),
-    var(--sign);
-  font-family: var(--font-display);
-  font-size: calc(var(--k) * 15px);
-  line-height: 1.12;
+    #c9a46a;
+  color: var(--sign);
+  font-family: 'Permanent Marker', var(--font-display);
+  font-size: calc(var(--k) * 16px);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
   text-align: center;
   text-wrap: balance;
   white-space: normal;
+}
+
+/* the cream paint field, inset from the sawn edge, with a nail by the end */
+.boardFace::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #efe4c7;
 }
 
 .toRight .boardFace {
@@ -349,6 +412,22 @@
     100% 50%,
     calc(100% - var(--a)) 100%,
     0 calc(100% - 1px)
+  );
+}
+
+.toRight .boardFace::before {
+  background: radial-gradient(
+      circle at 6px 50%,
+      var(--ink) 0 1.6px,
+      transparent 2.2px
+    ),
+    #efe4c7;
+  clip-path: polygon(
+    4px 5px,
+    calc(100% - var(--a) - 2px) 4px,
+    calc(100% - 8px) 50%,
+    calc(100% - var(--a) - 1px) calc(100% - 4px),
+    5px calc(100% - 4px)
   );
 }
 
@@ -363,6 +442,22 @@
   );
 }
 
+.toLeft .boardFace::before {
+  background: radial-gradient(
+      circle at calc(100% - 6px) 50%,
+      var(--ink) 0 1.6px,
+      transparent 2.2px
+    ),
+    #efe4c7;
+  clip-path: polygon(
+    calc(var(--a) + 2px) 4px,
+    calc(100% - 4px) 5px,
+    calc(100% - 5px) calc(100% - 4px),
+    calc(var(--a) + 1px) calc(100% - 4px),
+    8px 50%
+  );
+}
+
 /* squeezed in beside Mike on a narrow screen: smaller type, tighter boards
    and less stagger, so every label still fits on two lines */
 .signpost.tight {
@@ -374,11 +469,11 @@
 }
 
 .tight .toRight .boardFace {
-  padding: 5px calc(var(--a) + 5px) 5px 8px;
+  padding: 5px calc(var(--a) + 5px) 5px 9px;
 }
 
 .tight .toLeft .boardFace {
-  padding: 5px 8px 5px calc(var(--a) + 5px);
+  padding: 5px 9px 5px calc(var(--a) + 5px);
 }
 
 .envelope {
@@ -455,10 +550,12 @@
 /* ------------------------------------------- street-name sign (social links) */
 
 .streetSign {
-  --ink: #231d3b;
-  --steel: #8f99c2;
-  --steel-shade: #6b75a0;
-  --green: #1a7f45;
+  --ink: #1b1511;
+  --steel: #a9b0aa;
+  --steel-mid: #8a918d;
+  --steel-shade: #6f7774;
+  --green: #2f6b47;
+  --enamel: #ece4cc;
   --k: 1;
   --post: 84px;
   --dx: 0px;
@@ -485,22 +582,27 @@
   bottom: calc(var(--k) * -4px);
   width: calc(var(--k) * 40px);
   height: calc(var(--k) * 9px);
-  transform: translateX(-50%);
+  transform: translateX(-62%);
   border-radius: 50%;
-  background: rgba(43, 36, 88, 0.25);
+  background: rgba(27, 21, 17, 0.34);
 }
 
+/* the galvanised post's cap */
 .finialBall {
   position: relative;
   z-index: 1;
   display: block;
   width: calc(var(--k) * 16px);
-  height: calc(var(--k) * 16px);
+  height: calc(var(--k) * 14px);
   margin-bottom: calc(var(--k) * 4px);
   border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: radial-gradient(circle at 62% 34%, #fff 0 18%, transparent 20%),
-    linear-gradient(90deg, var(--steel-shade) 0 40%, var(--steel) 40%);
+  border-radius: 50% 50% 3px 3px / 70% 70% 3px 3px;
+  background: linear-gradient(
+    90deg,
+    var(--steel-shade) 0 38%,
+    var(--steel) 38% 64%,
+    var(--steel-mid) 64%
+  );
 }
 
 .pole {
@@ -510,11 +612,13 @@
   top: calc(var(--k) * 12px);
   bottom: 0;
   width: calc(var(--k) * 11px);
-  transform: translateX(-50%);
+  transform: translateX(-50%) rotate(0.6deg);
+  transform-origin: 50% 100%;
   background: linear-gradient(
     90deg,
-    var(--steel-shade) 0 40%,
-    var(--steel) 40%
+    var(--steel-shade) 0 38%,
+    var(--steel) 38% 62%,
+    var(--steel-mid) 62%
   );
   border: 3px solid var(--ink);
   border-bottom: 0;
@@ -532,7 +636,7 @@
   background: var(--steel-shade);
   border: 3px solid var(--ink);
   border-bottom: 0;
-  border-radius: 4px 4px 0 0;
+  border-radius: 3px 3px 0 0;
 }
 
 .streetSign ul {
@@ -566,35 +670,49 @@
   bottom: calc(var(--k) * -6px);
   width: calc(var(--k) * 19px);
   transform: translateX(-50%);
-  background: var(--steel);
+  background: linear-gradient(
+    90deg,
+    var(--steel-shade) 0 35%,
+    var(--steel) 35%
+  );
   border: 2.5px solid var(--ink);
-  border-radius: 3px;
+  border-radius: 2px;
 }
 
+/* Weathered enamel blades: green with a cream inner border, two rust spots
+   out by the edges (never under the letters), a darker lower half where the
+   blade's slightly bent, and a hard ink shadow down-left. */
 .blade a,
 .bladeAlt a {
   position: relative;
   display: block;
-  padding: calc(var(--k) * 6px) calc(var(--k) * 15px) calc(var(--k) * 7px);
-  background: linear-gradient(
-      transparent calc(100% - 6px),
-      rgba(20, 24, 60, 0.22) calc(100% - 6px)
+  padding: calc(var(--k) * 6px) calc(var(--k) * 14px) calc(var(--k) * 5px);
+  background: radial-gradient(
+      circle at 5px 28%,
+      rgba(140, 92, 40, 0.75) 0 2.2px,
+      transparent 3px
     ),
+    radial-gradient(
+      circle at calc(100% - 6px) 74%,
+      rgba(140, 92, 40, 0.7) 0 2.6px,
+      transparent 3.4px
+    ),
+    linear-gradient(176deg, transparent 0 58%, rgba(20, 30, 22, 0.16) 58% 100%),
     var(--green);
-  color: #fff;
+  color: #f6f1e2;
   border: 3px solid var(--ink);
-  border-radius: 8px;
+  border-radius: 4px;
   box-shadow:
-    inset 0 0 0 2px var(--green),
-    inset 0 0 0 4px #fff,
-    3px 4px 0 var(--ink);
-  font-family: var(--font-display);
-  font-size: calc(var(--k) * 16px);
-  line-height: 1.15;
+    inset 0 0 0 2.5px var(--green),
+    inset 0 0 0 4.5px var(--enamel),
+    -5px 5px 0 rgba(27, 21, 17, 0.45);
+  font-family: 'Overpass', 'Arial Narrow', sans-serif;
+  font-weight: 800;
+  font-size: calc(var(--k) * 18.5px);
+  line-height: 1.2;
   letter-spacing: 0.01em;
   text-decoration: none;
   white-space: nowrap;
-  text-shadow: 0 2px 0 rgba(20, 24, 60, 0.35);
   pointer-events: auto;
   transform-origin: 50% 0;
   transition:
@@ -613,42 +731,59 @@
   inset: min(-3px, calc(50% - 24px)) -6px;
 }
 
+/* an acid-green smiley sticker slapped on the first blade's corner */
+.blade:first-child a::before {
+  content: '';
+  position: absolute;
+  right: calc(var(--k) * -9px);
+  top: calc(var(--k) * -11px);
+  width: calc(var(--k) * 22px);
+  height: calc(var(--k) * 22px);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #c5d43a
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='6.8' cy='7.6' r='1.6' fill='%231b1511'/%3E%3Ccircle cx='13.2' cy='7.6' r='1.6' fill='%231b1511'/%3E%3Cpath d='M5 11.2Q10 17 15 11.2' fill='none' stroke='%231b1511' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / 100% no-repeat;
+  border: 2px solid var(--ink);
+  transform: rotate(14deg);
+}
+
 .bladeSuffix {
   position: relative;
-  top: -0.32em;
-  font-size: 0.68em;
-  letter-spacing: 0.04em;
+  margin-left: 0.1em;
+  font-size: 0.62em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 .blade a {
-  transform: rotate(-3deg);
+  transform: rotate(-4deg) skewY(-1.5deg);
 }
 
 .bladeAlt a {
-  transform: rotate(3.5deg);
+  transform: rotate(2.5deg);
 }
 
 .blade a:hover,
 .bladeAlt a:hover,
 .blade a:focus-visible,
 .bladeAlt a:focus-visible {
-  --green: #1e874a;
+  --green: #367a51;
   background-color: var(--green);
   transform: rotate(0deg) scale(1.07);
   box-shadow:
-    inset 0 0 0 2px var(--green),
-    inset 0 0 0 4px #fff,
-    5px 7px 0 var(--ink);
+    inset 0 0 0 2.5px var(--green),
+    inset 0 0 0 4.5px var(--enamel),
+    -7px 7px 0 rgba(27, 21, 17, 0.45);
 }
 
 .blade a:active,
 .bladeAlt a:active {
   transform: translateY(2px) scale(0.97);
   box-shadow:
-    inset 0 0 0 2px var(--green),
-    inset 0 0 0 4px #fff,
-    1px 1px 0 var(--ink);
+    inset 0 0 0 2.5px var(--green),
+    inset 0 0 0 4.5px var(--enamel),
+    -1px 1px 0 rgba(27, 21, 17, 0.45);
   transition-duration: 0.06s;
 }
 
@@ -662,16 +797,16 @@
   outline: 3px solid #fff;
   outline-offset: 3px;
   box-shadow:
-    inset 0 0 0 2px var(--green),
-    inset 0 0 0 4px #fff,
-    5px 7px 0 var(--ink),
+    inset 0 0 0 2.5px var(--green),
+    inset 0 0 0 4.5px var(--enamel),
+    -7px 7px 0 rgba(27, 21, 17, 0.45),
     0 0 0 9px var(--ink);
 }
 
 /* ----------------------------------------------------------------- mailbox */
 
 .mailbox {
-  --ink: #231d3b;
+  --ink: #1b1511;
   --k: 1;
   position: absolute;
   z-index: 4;
@@ -687,17 +822,49 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* The mailbox's cast shadow, thrown down-left by the low sun like every
+   shadow in the SVG (ink.js SUN_GROUND): the post's thin strip running out
+   from its foot into the box's block, the hull of each part's footprint and
+   its projection, worked out for the 140 x 172 drawing (post foot at x 69,
+   y 170; box 12-106 x 28-88) on the ground's foreshortening at the yard. */
 .mailbox::after {
   content: '';
   position: absolute;
   z-index: -1;
-  left: 50%;
-  bottom: calc(var(--k) * -4px);
-  width: calc(var(--k) * 46px);
-  height: calc(var(--k) * 9px);
-  transform: translateX(-50%);
+  right: calc(var(--k) * 37.1px);
+  bottom: calc(var(--k) * -12.3px);
+  width: calc(var(--k) * 164px);
+  height: calc(var(--k) * 22px);
+  background: rgba(27, 21, 17, 0.56);
+  clip-path: polygon(
+    99.8% 12.7%,
+    93.5% 12.7%,
+    66.7% 23.6%,
+    66.7% 1.8%,
+    32.3% 1.8%,
+    0.5% 15%,
+    0.5% 98.2%,
+    34.9% 98.2%,
+    66.7% 85%,
+    66.7% 52%,
+    99.8% 38.6%
+  );
+  pointer-events: none;
+}
+
+/* and a hard contact blob where the post goes into the ground */
+.mailbox::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 49.3%;
+  bottom: calc(var(--k) * -1.4px);
+  width: calc(var(--k) * 17px);
+  height: calc(var(--k) * 5px);
+  transform: translateX(-55%);
   border-radius: 50%;
-  background: rgba(43, 36, 88, 0.25);
+  background: rgba(27, 21, 17, 0.7);
+  pointer-events: none;
 }
 
 .mailbox svg {
@@ -759,19 +926,20 @@
 }
 
 /* "Say hi" speech bubble, off to the lawn side of the box (away from the
-   road and the yard signs) */
+   road and the yard signs): a scrap of cream paper with an inked edge */
 .mailLabel {
   position: absolute;
   right: calc(100% + var(--k) * 4px);
   top: 14%;
-  padding: 3px 10px 4px;
-  background: #fff;
+  padding: 3px 10px 3px;
+  background: #fbf3df;
   border: 2.5px solid var(--ink);
-  border-radius: 12px;
-  box-shadow: 2px 3px 0 var(--ink);
-  font-family: var(--font-display);
-  font-size: calc(var(--k) * 14px);
-  line-height: 1.2;
+  border-radius: 10px 12px 9px 11px;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.45);
+  font-family: 'Courier Prime', var(--font-mono);
+  font-weight: 700;
+  font-size: calc(var(--k) * 15px);
+  line-height: 1.25;
   color: var(--ink);
   white-space: nowrap;
   opacity: 0;
@@ -792,7 +960,7 @@
   width: 9px;
   height: 9px;
   margin: -5px 0 0 -4px;
-  background: #fff;
+  background: #fbf3df;
   border-right: 2.5px solid var(--ink);
   border-top: 2.5px solid var(--ink);
   transform: rotate(45deg);

@@ -212,7 +212,7 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
     // shape in Mike.js (strokes included), mapped into viewBox units, with the
     // animations paused at 8 points of the walk cycle and again in the peace
     // pose; rounded outwards. Re-measure if Mike's drawing changes.
-    box: { left: -0.19, right: 0.216, top: -0.995 },
+    box: { left: -0.175, right: 0.22, top: -0.995 },
   }
 
   // Overlay anchors (HTML elements in the page sit on these points).

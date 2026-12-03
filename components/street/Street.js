@@ -16,6 +16,7 @@ import { List } from '../List'
 import { CloudPanel } from './CloudPanel'
 import { fragment, splitContent, textOf } from './content'
 import { DEFAULT_W, H, makeLayout } from './geometry'
+import { grainTile } from './ink'
 import { Mailbox, Signpost, StreetSign, YardSign } from './Overlays'
 import { Scene } from './Scene'
 import { SectionCard } from './SectionCard'
@@ -50,6 +51,20 @@ function describe(nodes, max = 155) {
   const cut = text.slice(0, max - 1)
   return `${cut.slice(0, cut.lastIndexOf(' ')).replace(/[\s,.;:–—-]+$/, '')}…`
 }
+
+// The poster title, one span per word so the second word can be set in cap
+// red and knocked off-kilter (the h1 still reads as plain "Mike Fix").
+function titleWords(text) {
+  return text.split(/\s+/).map((word, i) => (
+    <React.Fragment key={i}>
+      {i ? ' ' : null}
+      <span>{word}</span>
+    </React.Fragment>
+  ))
+}
+
+// One static print-grain tile laid over the whole picture.
+const GRAIN = { backgroundImage: grainTile(160, 900, 7) }
 
 // Bump the version to replay the "the houses open!" hint for everyone.
 const HINT_KEY = 'mikefix:street-hint:v1'
@@ -224,6 +239,10 @@ export function Street({ markdoc }) {
       per[h.id] = {
         layer: byDepth.indexOf(h) + 1,
         roadX: layout.project(mid, 0, h.sign.z)[0] * scale,
+        // (a left-hand house's street wall at the sign's depth: the sign's
+        // shadow, thrown to the left, ends there)
+        wallX:
+          h.side < 0 ? layout.project(h.xInner, 0, h.sign.z)[0] * scale : null,
         lamps: lampsInFront(layout, h, scale),
       }
     }
@@ -578,7 +597,9 @@ export function Street({ markdoc }) {
       </Head>
 
       <main ref={introRef} className={styles.intro}>
-        <h1 className={styles.title}>{frontmatter.title || 'Mike Fix'}</h1>
+        <h1 className={styles.title}>
+          {titleWords(frontmatter.title || 'Mike Fix')}
+        </h1>
         <CloudPanel>{introNode}</CloudPanel>
         {/* With JavaScript off there are no signs or cards: list everything
             here instead. (React doesn't hydrate <noscript> children.) */}
@@ -626,6 +647,7 @@ export function Street({ markdoc }) {
                     zNear={yard.zNear}
                     nearScale={yard.nearScale}
                     roadX={yard.per[h.id].roadX}
+                    wallX={yard.per[h.id].wallX}
                     lamps={yard.per[h.id].lamps}
                     mike={mike}
                     nearer={nearerSigns[h.id]}
@@ -675,6 +697,8 @@ export function Street({ markdoc }) {
           </>
         )}
       </div>
+
+      <div className={styles.grain} style={GRAIN} aria-hidden="true" />
 
       {indexed.map((s) => {
         const house = layout.houses.find((h) => h.section === s.index)

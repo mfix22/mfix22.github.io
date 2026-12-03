@@ -1,8 +1,15 @@
 .street {
-  --ink: #231d3b;
-  --paper: #fffaf0;
-  --pink-line: #ff5fd2;
-  --link-hover: #ffe1fa;
+  /* palette.js: INK, PAPER, SIGNAL, ACID, CAP_RED, MUSTARD */
+  --ink: #1b1511;
+  --paper: #fbf3df;
+  --card-paper: #f2e7cc;
+  --signal: #d8352a;
+  --marker: rgba(216, 53, 42, 0.35);
+  --link-hover: rgba(197, 212, 58, 0.55);
+  --title-cream: #f4ead2;
+  --cap-red: #dc3a2b;
+  --mustard: #d7a23c;
+  --type: 'Courier Prime', var(--font-mono);
   position: relative;
   width: 100%;
   height: 100vh;
@@ -13,22 +20,21 @@
      scroll the whole street sideways */
   overflow: clip;
   /* Until the scene has measured the window (and with JS off) a CSS sketch of
-     its first frame stands in: sky down to the horizon, grass, and a street
+     its first frame stands in: sky down to the horizon, lawns, and a street
      receding to the vanishing point. --hz is the horizon (geometry.js: hy/1000)
      and --rw the asphalt's half-width at the bottom edge, stepped by aspect. */
   --hz: 63%;
   --rw: 38%;
   isolation: isolate;
   background: linear-gradient(
-    #4fb7ff 0,
-    #a3dfff calc(var(--hz) * 0.7),
-    #d9f1e6 var(--hz),
-    #7fce7d var(--hz),
-    #83d46c calc(var(--hz) + 2.5%),
-    #86d85f calc(var(--hz) + 8%)
+    #4eaac6 0,
+    #a3d0c6 calc(var(--hz) * 0.55),
+    #f1d9a2 var(--hz),
+    #a2a748 var(--hz),
+    #a2a748 100%
   );
   color: var(--ink);
-  font-family: var(--font-mono);
+  font-family: var(--type);
 }
 
 /* sidewalks, then asphalt, both behind the scene */
@@ -42,7 +48,7 @@
 }
 
 .street::before {
-  background: #f1e9dc;
+  background: #d6c9ab;
   clip-path: polygon(
     50% var(--hz),
     calc(50% + var(--rw) * 1.6) 100%,
@@ -51,7 +57,7 @@
 }
 
 .street::after {
-  background: #676d8c;
+  background: #6a635b;
   clip-path: polygon(
     50% var(--hz),
     calc(50% + var(--rw)) 100%,
@@ -93,7 +99,9 @@
   }
 }
 
-/* text links (the props on the street style their own) */
+/* Text links (the props on the street style their own): ink text with a
+   signal-red marker line under it. Hover swipes an acid highlighter over the
+   word; keyboard focus adds a solid ink ring. */
 .cloudContent a,
 .cardBody a,
 .footer a,
@@ -102,8 +110,8 @@
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-  text-decoration-color: var(--pink-line);
-  border-radius: 3px;
+  text-decoration-color: var(--signal);
+  border-radius: 2px;
 }
 
 @media (hover: hover) {
@@ -142,12 +150,30 @@
   animation: streetSceneIn 0.4s ease-out backwards;
 }
 
+/* while the scene is still drawing its later passes (Scene.js) it stays
+   hidden, its fade-in held at the start */
+.scene[data-pending] {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+
 /* the scene mounts once it knows the window size, already at its final
    layout. (Fill backwards only: once played it's gone, not held forever.) */
 @keyframes streetSceneIn {
   from {
     opacity: 0;
   }
+}
+
+/* One static print-grain tile over the whole picture (a tiny SVG data URI,
+   rasterised once; no filters). Under the cards, over everything else. */
+.grain {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-size: 160px 160px;
 }
 
 /* --------------------------------------------------------- title + intro */
@@ -164,22 +190,35 @@
   padding: 0;
 }
 
+/* Poster lettering: cream "Mike" and cap-red "Fix" with a fat ink outline,
+   a misregistered mustard print block and then an ink drop, all tilted. */
 .title {
   display: inline-block;
-  font-family: var(--font-display);
+  font-family: 'Knewave', var(--font-display);
   font-weight: 400;
-  font-size: clamp(44px, min(8.4vh, 19vw), 104px);
-  line-height: 1.04;
-  color: #fff;
-  margin: 0 0 clamp(0px, 0.5vh, 8px) clamp(10px, 1.4vw, 22px);
-  letter-spacing: 0.02em;
-  /* a fat ink outline outside the letters, plus a hard cartoon drop */
-  -webkit-text-stroke: 0.13em var(--ink);
+  font-size: clamp(44px, min(12vh - 20px, 21vw), 116px);
+  line-height: 0.96;
+  color: var(--title-cream);
+  margin: 0 0 clamp(0px, 0.4vh, 6px) clamp(10px, 1.4vw, 22px);
+  letter-spacing: 0.01em;
+  -webkit-text-stroke: 0.075em var(--ink);
   paint-order: stroke fill;
-  text-shadow: 0.055em 0.1em 0 var(--ink);
+  text-shadow:
+    0.07em 0.07em 0 var(--mustard),
+    0.094em 0.104em 0 var(--ink);
   transform: rotate(-2.5deg);
   transform-origin: 0 100%;
   animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+.title span {
+  display: inline-block;
+}
+
+/* the second word: cap red, set a touch low and off-kilter */
+.title span + span {
+  color: var(--cap-red);
+  transform: translateY(0.04em) rotate(2deg);
 }
 
 @keyframes titleIn {
@@ -193,19 +232,14 @@
   }
 }
 
+/* CloudPanel reads this padding back and draws its flat cream text field,
+   puff row and belly around it (the belly needs >= 29px under the text). */
 .cloud {
   position: relative;
-  padding: clamp(26px, 3.6vh, 40px) clamp(28px, 3vw, 48px)
-    clamp(32px, 4.2vh, 46px);
-  font-size: clamp(13px, 1.7vh, 16px);
+  padding: clamp(31px, 4vh, 44px) clamp(30px, 3vw, 46px)
+    clamp(37px, 4.6vh, 50px);
+  font-size: clamp(14px, 1.9vh, 17px);
   line-height: 1.55;
-}
-
-/* short laptop screens: keep the bio at a comfortable reading size */
-@media (min-width: 1024px) {
-  .cloud {
-    font-size: clamp(14px, 1.7vh, 16px);
-  }
 }
 
 .cloudSvg {
@@ -228,6 +262,30 @@
   margin-bottom: 0;
 }
 
+/* in the cloud, links get a felt-tip marker band under the word too */
+.cloudContent a {
+  text-decoration: none;
+  background-image: linear-gradient(
+    transparent 64%,
+    var(--marker) 64%,
+    var(--marker) 90%,
+    transparent 90%
+  );
+  border-bottom: 2px solid var(--signal);
+  border-radius: 0;
+}
+
+@media (hover: hover) {
+  .cloudContent a:hover {
+    background-image: linear-gradient(
+      transparent 64%,
+      var(--marker) 64%,
+      var(--marker) 90%,
+      transparent 90%
+    );
+  }
+}
+
 /* JavaScript off: everything behind the signs, as a scrolling paper panel
    under the intro cloud */
 .noscript {
@@ -238,24 +296,24 @@
   padding: 12px 18px 16px;
   background: var(--paper);
   border: 3px solid var(--ink);
-  border-radius: 18px 22px 16px 20px;
-  box-shadow: 4px 5px 0 var(--ink);
+  border-radius: 4px 7px 3px 6px;
+  box-shadow: -6px 5px 0 rgba(27, 21, 17, 0.45);
   font-size: 14px;
   line-height: 1.5;
 }
 
 .noscript h2 {
   margin: 14px 0 6px;
-  font-family: var(--font-display);
+  font-family: 'Knewave', var(--font-display);
   font-weight: 400;
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.2;
 }
 
 .noscript ul {
   margin: 0;
   padding-left: 1.3em;
-  list-style: disc;
+  list-style: square;
 }
 
 .noscript li {
@@ -268,7 +326,7 @@
 
 .noscript .noscriptLinks {
   margin: 0;
-  font-family: var(--font-display);
+  font-weight: 700;
   font-size: 16px;
 }
 
@@ -301,7 +359,7 @@
   display: grid;
   place-items: center;
   padding: 24px 16px;
-  background: rgba(35, 29, 59, 0.42);
+  background: rgba(27, 21, 17, 0.45);
   animation: fadeIn 0.16s ease both;
 }
 
@@ -309,8 +367,10 @@
   display: none;
 }
 
+/* A zine page: SectionCard draws the torn paper, the halftone mustard header
+   band and their brush ink in .cardBg behind the HTML. */
 .card {
-  --card: #ffd84d;
+  --card: #d8352a;
   --ox: 0px;
   --oy: 24px;
   --s0: 0.86;
@@ -319,13 +379,34 @@
   flex-direction: column;
   width: min(600px, 100%);
   max-height: min(82vh, 780px);
-  background: var(--paper);
   color: var(--ink);
-  border: 3.5px solid var(--ink);
-  border-radius: 26px 22px 28px 24px;
-  box-shadow: 8px 10px 0 var(--ink);
-  overflow: hidden;
+  filter: drop-shadow(-7px 6px 0 rgba(27, 21, 17, 0.45));
   animation: grow 0.46s both;
+}
+
+.cardBg {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* a strip of masking tape over the top-right corner */
+.tape {
+  position: absolute;
+  z-index: 2;
+  right: -12px;
+  top: -6px;
+  width: 78px;
+  height: 24px;
+  background: rgba(236, 224, 190, 0.86);
+  border-left: 2px dashed rgba(27, 21, 17, 0.22);
+  border-right: 2px dashed rgba(27, 21, 17, 0.22);
+  transform: rotate(32deg);
+  pointer-events: none;
 }
 
 /* grows out of the sign that opened it (--ox/--oy), or pops in place */
@@ -360,37 +441,24 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 16px 14px 20px;
-  background: linear-gradient(rgba(255, 255, 255, 0.35) 0 4px, transparent 4px),
-    var(--card);
-}
-
-/* scalloped awning edge along the bottom of the header */
-.cardHead::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 14px;
-  background: radial-gradient(
-      circle at 50% 0,
-      var(--card) 0 9px,
-      var(--ink) 9.5px 12px,
-      transparent 12.5px
-    )
-    50% 0 / 24px 14px repeat-x;
-  pointer-events: none;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 18px 24px 16px 26px;
 }
 
 .cardHead h2 {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-family: var(--font-display);
+  font-family: 'Knewave', var(--font-display);
   font-weight: 400;
-  font-size: clamp(23px, 3.1vh, 31px);
+  font-size: clamp(25px, 3.3vh, 33px);
   line-height: 1.12;
+  letter-spacing: 0.01em;
+  color: var(--title-cream);
+  -webkit-text-stroke: 0.13em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.06em 0.07em 0 var(--ink);
   text-wrap: balance;
 }
 
@@ -398,21 +466,22 @@
   outline: none;
 }
 
-/* the house-number plate, like the one on the gable */
+/* the stencilled house number, like the one on the house */
 .plate {
   flex: none;
   display: grid;
   place-items: center;
-  min-width: 40px;
-  height: 30px;
-  padding: 0 7px;
+  min-width: 42px;
+  height: 32px;
+  padding: 1px 7px 0;
   box-sizing: border-box;
-  background: #fff;
-  border: 3px solid var(--ink);
-  border-radius: 9px;
-  box-shadow: 2px 3px 0 var(--ink);
-  font-family: var(--font-display);
-  font-size: 15px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 3px 5px 2px 4px;
+  box-shadow: -3px 3px 0 var(--ink);
+  font-family: 'Overpass', 'Arial Black', sans-serif;
+  font-weight: 800;
+  font-size: 17px;
   line-height: 1;
   transform: rotate(-4deg);
 }
@@ -425,11 +494,11 @@
   height: 44px;
   padding: 0;
   border: 3px solid var(--ink);
-  border-radius: 50%;
-  background: #fff;
+  border-radius: 50% 46% 52% 48%;
+  background: var(--paper);
   color: var(--ink);
   cursor: pointer;
-  box-shadow: 2px 3px 0 var(--ink);
+  box-shadow: -3px 3px 0 var(--ink);
   transition:
     transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1),
     box-shadow 0.2s ease,
@@ -442,20 +511,20 @@
   height: 22px;
   fill: none;
   stroke: currentColor;
-  stroke-width: 3.4;
+  stroke-width: 3.6;
   stroke-linecap: round;
 }
 
 @media (hover: hover) {
   .close:hover {
-    background: var(--link-hover);
+    background: #e6efa4;
     transform: rotate(90deg) scale(1.06);
-    box-shadow: 3px 4px 0 var(--ink);
+    box-shadow: -4px 4px 0 var(--ink);
   }
 }
 
 .close:active {
-  transform: translate(2px, 3px) rotate(90deg) scale(0.96);
+  transform: translate(-2px, 3px) rotate(90deg) scale(0.96);
   box-shadow: 0 0 0 var(--ink);
   transition-duration: 0.06s;
 }
@@ -468,31 +537,36 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
   box-shadow:
-    2px 3px 0 var(--ink),
+    -3px 3px 0 var(--ink),
     0 0 0 8px var(--ink);
 }
 
+/* The list, set in Courier Prime on the paper. Kept inset from the card's
+   edge so its scroll shadows never paint over the torn edge. */
 .cardBody {
-  padding: 30px 26px 26px 24px;
+  position: relative;
+  z-index: 1;
+  margin: 0 12px 12px;
+  padding: 22px 16px 16px 14px;
   overflow: auto;
   overscroll-behavior: contain;
-  font-size: 15px;
+  font-family: var(--type);
+  font-size: 16px;
   line-height: 1.5;
   /* scroll shadows: only show when there's more to scroll to */
   background:
-    linear-gradient(var(--paper) 30%, rgba(255, 250, 240, 0)) center top / 100%
-      36px no-repeat local,
-    linear-gradient(rgba(255, 250, 240, 0), var(--paper) 70%) center bottom /
+    linear-gradient(var(--card-paper) 30%, rgba(242, 231, 204, 0)) center top /
       100% 36px no-repeat local,
-    radial-gradient(farthest-side at 50% 0, rgba(35, 29, 59, 0.2), transparent)
+    linear-gradient(rgba(242, 231, 204, 0), var(--card-paper) 70%) center bottom /
+      100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(27, 21, 17, 0.22), transparent)
       center top / 100% 12px no-repeat scroll,
     radial-gradient(
         farthest-side at 50% 100%,
-        rgba(35, 29, 59, 0.2),
+        rgba(27, 21, 17, 0.22),
         transparent
       )
-      center bottom / 100% 12px no-repeat scroll,
-    var(--paper);
+      center bottom / 100% 12px no-repeat scroll;
 }
 
 .cardBody ul {
@@ -509,27 +583,30 @@
   padding-left: 28px;
 }
 
-/* house-coloured bubble bullets */
+/* little inked squares for bullets, each knocked a bit crooked */
 .cardBody li::before {
   content: '';
   position: absolute;
-  left: 2px;
-  top: 0.32em;
-  width: 11px;
-  height: 11px;
-  border: 2.5px solid var(--ink);
-  border-radius: 50%;
-  background: var(--card);
-  box-shadow: 1.5px 2px 0 var(--ink);
+  left: 5px;
+  top: 0.5em;
+  width: 7px;
+  height: 7px;
+  background: var(--ink);
+  transform: rotate(-8deg);
+}
+
+.cardBody li:nth-child(2n)::before {
+  transform: rotate(6deg) scale(0.9);
 }
 
 .cardBody a {
-  text-decoration-thickness: 2px;
+  font-weight: 700;
+  text-decoration-thickness: 2.5px;
 }
 
 /* Bigger tap targets with nothing moving: inline padding doesn't change the
    line boxes (the negative margin cancels it sideways), and the hover tint is
-   clipped back to the text. Item pitch is ~33px, so neighbours don't meet. */
+   clipped back to the text. Item pitch is ~35px, so neighbours don't meet. */
 .cardBody li a,
 .footer a {
   padding: 7px 4px;
@@ -552,33 +629,34 @@
 }
 
 .cardBody :global(.small) {
-  font-size: 0.86em;
-  opacity: 0.85;
+  font-size: 0.88em;
 }
 
-/* Talk / Podcast badges, as little stickers */
+/* Talk / Podcast badges, as acid-green stickers slapped on a bit crooked */
 .badge {
   display: inline-block;
   margin-left: 6px;
-  padding: 0 7px 1px;
-  background-color: var(--pink);
+  padding: 1px 6px 0;
+  background-color: #c5d43a;
   border: 2px solid var(--ink);
-  border-radius: 999px;
+  border-radius: 2px;
+  box-shadow: -2px 2px 0 var(--ink);
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--type);
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   line-height: 1.4;
-  text-transform: lowercase;
+  text-transform: uppercase;
   vertical-align: 1px;
   white-space: nowrap;
   transform: rotate(-3deg);
 }
 
-/* the List's "More…" expander, as a chunky pill button */
+/* the List's "More…" expander, as a torn paper tab */
 .cardBody li:has(> .more) {
   padding-left: 0;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .cardBody li:has(> .more)::before {
@@ -592,17 +670,20 @@
   box-sizing: border-box;
   min-height: 44px;
   margin: 0;
-  padding: 6px 18px 7px;
-  background: var(--card);
+  padding: 6px 18px 6px 16px;
+  background: var(--paper);
   border: 2.5px solid var(--ink);
-  border-radius: 999px;
-  box-shadow: 2px 3px 0 var(--ink);
+  border-radius: 3px 6px 2px 5px;
+  box-shadow: -3px 3px 0 var(--ink);
   color: var(--ink);
-  font-family: var(--font-display);
+  font-family: var(--type);
   font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   line-height: 1;
   cursor: pointer;
   user-select: none;
+  transform: rotate(-1deg);
   transition:
     transform 0.2s cubic-bezier(0.3, 1.7, 0.5, 1),
     box-shadow 0.2s ease;
@@ -615,18 +696,18 @@
   width: 7px;
   height: 7px;
   margin-top: -4px;
-  border-right: 3px solid var(--ink);
-  border-bottom: 3px solid var(--ink);
+  border-right: 3px solid var(--signal);
+  border-bottom: 3px solid var(--signal);
   transform: rotate(45deg);
 }
 
 .more:hover {
-  transform: translateY(-2px) rotate(-1.5deg);
-  box-shadow: 3px 5px 0 var(--ink);
+  transform: translateY(-2px) rotate(-2deg);
+  box-shadow: -4px 5px 0 var(--ink);
 }
 
 .more:active {
-  transform: translate(2px, 3px);
+  transform: translate(-2px, 3px);
   box-shadow: 0 0 0 var(--ink);
   transition-duration: 0.06s;
 }
@@ -639,7 +720,7 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
   box-shadow:
-    2px 3px 0 var(--ink),
+    -3px 3px 0 var(--ink),
     0 0 0 8px var(--ink);
 }
 
@@ -654,10 +735,11 @@
   padding: 2px 12px 3px;
   border: 2px solid var(--ink);
   border-radius: 999px;
-  background: rgba(255, 250, 240, 0.9);
+  background: var(--paper);
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.45);
   color: var(--ink);
-  font-size: 11px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
   text-align: right;
 }
 
@@ -741,6 +823,16 @@
 /* ------------------------------------------------------------- phones */
 
 @media (max-width: 640px) {
+  /* poster size as in the phone frame: the long intro copy needs the sky */
+  .title {
+    font-size: clamp(44px, min(12vh - 20px, 16.5vw), 64px);
+  }
+
+  .cloud {
+    padding: clamp(26px, 4vh, 36px) 26px clamp(31px, 4.6vh, 42px);
+    font-size: clamp(13px, 1.8vh, 15px);
+  }
+
   .cardLayer {
     place-items: end center;
     padding: 0;
@@ -750,9 +842,7 @@
     width: 100%;
     max-height: 86vh;
     max-height: 86svh;
-    border-radius: 26px 26px 0 0;
-    border-bottom: 0;
-    box-shadow: 0 -5px 0 rgba(35, 29, 59, 0.28);
+    filter: drop-shadow(0 -5px 0 rgba(27, 21, 17, 0.3));
     animation: slideUp 0.38s cubic-bezier(0.2, 1.15, 0.4, 1) both;
   }
 
@@ -761,33 +851,44 @@
     content: '';
     position: absolute;
     z-index: 2;
-    top: 7px;
+    top: 9px;
     left: 50%;
     width: 44px;
     height: 5px;
     margin-left: -22px;
     border-radius: 3px;
-    background: rgba(35, 29, 59, 0.35);
+    background: rgba(27, 21, 17, 0.4);
+  }
+
+  .tape {
+    right: auto;
+    left: 26px;
+    top: -9px;
+    width: 58px;
+    height: 20px;
+    transform: rotate(-7deg);
   }
 
   .cardHead {
-    padding: 22px 12px 12px 16px;
+    min-height: 0;
+    padding: 24px 18px 14px 20px;
     gap: 10px;
   }
 
   .cardHead h2 {
-    font-size: 23px;
+    font-size: 25px;
   }
 
   .plate {
-    min-width: 36px;
-    height: 28px;
-    font-size: 14px;
+    min-width: 38px;
+    height: 29px;
+    font-size: 15px;
   }
 
   .cardBody {
-    padding: 28px 20px calc(26px + env(safe-area-inset-bottom)) 18px;
-    font-size: 14.5px;
+    margin: 0 8px;
+    padding: 20px 14px calc(26px + env(safe-area-inset-bottom)) 12px;
+    font-size: 15px;
   }
 
   /* short lines in the corner, clear of Mike's sneakers */
@@ -797,10 +898,21 @@
     max-width: none;
     padding: 3px 6px 4px;
     border-width: 1.5px;
-    border-radius: 12px;
-    font-family: var(--font-body);
+    border-radius: 10px 12px 9px 11px;
+    /* the typewriter face is wide: squeezed a touch to keep the corner
+       footprint it had, clear of Mike's sneakers */
     font-size: 10px;
+    letter-spacing: -0.03em;
     line-height: 1.45;
+  }
+
+  /* (and a hair more on the narrowest phones, where Mike stands closest) */
+  @media (max-width: 380px) {
+    .footer {
+      padding-right: 5px;
+      padding-left: 5px;
+      letter-spacing: -0.045em;
+    }
   }
 
   .footer > span {
@@ -843,9 +955,15 @@
 /* forced colours drop the cartoon fill, so the outline and drop would bury
    the letters: plain system text instead */
 @media (forced-colors: active) {
-  .title {
+  .title,
+  .cardHead h2 {
     -webkit-text-stroke: 0;
     text-shadow: none;
+  }
+
+  .card {
+    border: 2px solid CanvasText;
+    background: Canvas;
   }
 }
 
