@@ -107,8 +107,9 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
         index: i,
         seed,
         // Street number on the gable and on the card plate: odd on the left,
-        // even on the right, counting away from the camera.
-        number: side === -1 ? 11 + 2 * i : 12 + 2 * i,
+        // even on the right, counting away from the camera, so the three
+        // houses that carry sections (L0, R0, L1) are 7, 8 and 9.
+        number: side === -1 ? 7 + 2 * i : 8 + 2 * i,
         // Main house style: 0 cottage, 1 porch, 2 dormer, 3 bay.
         variant: (i + (side > 0 ? 2 : 0)) % 4,
         // Secondary details (awning colour, attic window, ...).

@@ -1215,6 +1215,10 @@ export function propShadows(layout) {
 
 function Bins({ layout, list }) {
   const P = layout.project
+  // the bins stand on the curb in front of the nearest right-hand house,
+  // so they carry its street number
+  const r0 = layout.houses.find((h) => h.id === 'R0')
+  const binNo = r0 ? r0.number : ''
   const out = []
   list
     .slice()
@@ -1331,7 +1335,7 @@ function Bins({ layout, list }) {
             fontFamily="Overpass, 'Arial Black', sans-serif"
             fontWeight="800"
           >
-            12
+            {binNo}
           </text>
           <path
             d={

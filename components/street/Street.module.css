@@ -1,5 +1,5 @@
 .street {
-  /* palette.js: INK, PAPER, SIGNAL, ACID, CAP_RED, MUSTARD */
+  /* palette.js: INK, PAPER, SIGNAL, ACID, MUSTARD; title teal is its own */
   --ink: #1b1511;
   --paper: #fbf3df;
   --card-paper: #f2e7cc;
@@ -7,7 +7,7 @@
   --marker: rgba(216, 53, 42, 0.35);
   --link-hover: rgba(197, 212, 58, 0.55);
   --title-cream: #f4ead2;
-  --cap-red: #dc3a2b;
+  --title-teal: #3fb0a4;
   --mustard: #d7a23c;
   --type: 'Courier Prime', var(--font-mono);
   position: relative;
@@ -190,7 +190,7 @@
   padding: 0;
 }
 
-/* Poster lettering: cream "Mike" and cap-red "Fix" with a fat ink outline,
+/* Poster lettering: cream "Mike" and teal "Fix" with a fat ink outline,
    a misregistered mustard print block and then an ink drop, all tilted. */
 .title {
   display: inline-block;
@@ -215,9 +215,9 @@
   display: inline-block;
 }
 
-/* the second word: cap red, set a touch low and off-kilter */
+/* the second word: bright teal, set a touch low and off-kilter */
 .title span + span {
-  color: var(--cap-red);
+  color: var(--title-teal);
   transform: translateY(0.04em) rotate(2deg);
 }
 
