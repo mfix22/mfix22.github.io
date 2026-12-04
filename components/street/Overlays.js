@@ -907,7 +907,7 @@ function CapDoodle() {
   )
 }
 
-// A photocopied "FOLLOW MIKE!" flyer stapled and taped to a utility pole at
+// A photocopied "ALSO ONLINE" flyer stapled and taped to a utility pole at
 // the street corner, with tear-off tabs for the social links. Placed exactly
 // like the street-name sign it replaced (layout.streetSign + usePoleFit).
 export function PoleFlyer({
@@ -974,9 +974,9 @@ export function PoleFlyer({
         <span className={styles.staples} aria-hidden="true" />
         <CapDoodle />
         <p className={styles.flyerHead}>
-          Follow
+          Also
           <br />
-          Mike!
+          online
         </p>
         <p className={styles.flyerSub} aria-hidden="true">
           take one ↓

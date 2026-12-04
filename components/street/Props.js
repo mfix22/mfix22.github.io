@@ -43,7 +43,7 @@ import {
 // stand where the street lamps used to (Lamp), and everything Extras draws
 // over the depth-sorted houses and trees: the power lines (ONE path for the
 // whole street) with a pair of sneakers slung over the service drop and a
-// few birds perched on a wire, wheelie bins, a utility cabinet with a "FIX"
+// few birds perched on a wire, wheelie bins, a utility cabinet with a "RAD!"
 // tag, a crushed can, the hydrant and its cat on the right-hand curb, and the
 // little flock gliding across the sky. All of it is brush ink: filled,
 // light-aware strokes (ink.js), one hard shadow tone per surface and spot
@@ -1464,7 +1464,7 @@ function CrushedCan({ layout, at }) {
   )
 }
 
-// Utility cabinet with a spray-painted FIX tag and peeling stickers.
+// Utility cabinet with a spray-painted teal RAD! tag and peeling stickers.
 function Cabinet({ layout, b }) {
   const s = layout.pxPerUnit(b.z)
   const sw = Math.max(1, s * 0.05)
@@ -1511,16 +1511,16 @@ function Cabinet({ layout, b }) {
       <text
         x={f1(fx)}
         y={f1(fy)}
-        fontSize={f1(s * 0.52)}
+        fontSize={f1(s * 0.36)}
         textAnchor="middle"
-        fill={SIGNAL}
+        fill="#3fb0a4"
         stroke={INK}
         strokeWidth={f1(sw * 0.9)}
         paintOrder="stroke"
         transform={`rotate(-8 ${f1(fx)} ${f1(fy)})`}
         fontFamily="'Permanent Marker', 'Comic Sans MS', cursive"
       >
-        FIX
+        RAD!
       </text>
       <path
         d={

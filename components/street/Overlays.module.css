@@ -549,7 +549,7 @@
 
 /* --------------------------------------- tear-off flyer (social links) */
 
-/* A photocopied "FOLLOW MIKE!" flyer stapled and taped to a wooden utility
+/* A photocopied "ALSO ONLINE" flyer stapled and taped to a wooden utility
    pole at the street corner. The pole comes up from the ground point like
    the street-sign post used to (usePoleFit places the whole thing), and the
    sheet's fringe of tear-off tabs carries the links, one tab already gone. */
@@ -1100,7 +1100,7 @@
   }
 
   .flyerHead {
-    font-size: calc(var(--k) * 16.5px);
+    font-size: calc(var(--k) * 14.5px);
   }
 
   .flyerDoodle {

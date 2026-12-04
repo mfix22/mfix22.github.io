@@ -4,7 +4,8 @@
   --paper: #fbf3df;
   --card-paper: #f2e7cc;
   --signal: #d8352a;
-  --marker: rgba(216, 53, 42, 0.35);
+  --marker: rgba(63, 176, 164, 0.38);
+  --link-line: #2a9286;
   --link-hover: rgba(197, 212, 58, 0.55);
   --title-cream: #f4ead2;
   --title-teal: #3fb0a4;
@@ -100,7 +101,7 @@
 }
 
 /* Text links (the props on the street style their own): ink text with a
-   signal-red marker line under it. Hover swipes an acid highlighter over the
+   teal marker line under it. Hover swipes an acid highlighter over the
    word; keyboard focus adds a solid ink ring. */
 .cloudContent a,
 .cardBody a,
@@ -110,7 +111,7 @@
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
-  text-decoration-color: var(--signal);
+  text-decoration-color: var(--link-line);
   border-radius: 2px;
 }
 
@@ -271,7 +272,7 @@
     var(--marker) 90%,
     transparent 90%
   );
-  border-bottom: 2px solid var(--signal);
+  border-bottom: 2px solid var(--link-line);
   border-radius: 0;
 }
 
