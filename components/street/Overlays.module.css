@@ -547,21 +547,26 @@
   }
 }
 
-/* --------------------------------------- tear-off flyer (social links) */
+/* ------------------------------------ bulletin board (social links) */
 
-/* A photocopied "ALSO ONLINE" flyer stapled and taped to a wooden utility
-   pole at the street corner. The pole comes up from the ground point like
-   the street-sign post used to (usePoleFit places the whole thing), and the
-   sheet's fringe of tear-off tabs carries the links, one tab already gone. */
+/* A neighbourhood bulletin board on a wooden post at the street corner. The
+   post comes up from the ground point like the street-sign post used to
+   (usePoleFit places the whole thing and measures .notice); the links are
+   the tear-off tabs of the sheet pinned over the board's bottom edge. */
 .flyer {
   --ink: #1b1511;
   --paper: #eeeadf;
-  --paper-sh: #d5d0c2;
+  --card: #fbf3df;
+  --sticky: #ecd26a;
+  --cork: #c28d58;
+  --cork-dot: rgba(98, 58, 26, 0.5);
+  --cork-fleck: rgba(250, 222, 172, 0.45);
   --toner: #2a2521;
   --pole: #7a5a3e;
   --pole-lit: #9a7754;
   --pole-sh: #4f3a29;
-  --tape: rgba(233, 222, 176, 0.78);
+  --frame: #8d6a4b;
+  --frame-lit: #b08a63;
   --k: 1;
   --post: 84px;
   --dx: 0px;
@@ -575,13 +580,14 @@
   flex-direction: column;
   align-items: stretch;
   isolation: isolate;
-  width: calc(var(--k) * 124px);
-  padding-top: calc(var(--k) * 18px);
+  width: calc(var(--k) * 136px);
+  /* room for the rain cap over the board */
+  padding-top: calc(var(--k) * 9px);
   padding-bottom: calc(var(--post) + var(--lift));
   pointer-events: none;
 }
 
-/* the pole's contact shadow on the sidewalk */
+/* the post's contact shadow on the sidewalk */
 .flyer::after {
   content: '';
   position: absolute;
@@ -595,14 +601,13 @@
   background: rgba(27, 21, 17, 0.38);
 }
 
-/* a creosoted wooden pole: lit stripe, hard shadow side, a few grain
-   scratches and old staple scars, inked edges; its top runs out of the
-   picture above the flyer like the scene's poles */
+/* a creosoted wooden post: lit stripe, hard shadow side, a few grain
+   scratches, inked edges; it tops out behind the board */
 .flyerPole {
   position: absolute;
   z-index: -1;
   left: 50%;
-  top: 0;
+  top: calc(var(--k) * 30px);
   bottom: 0;
   width: calc(var(--k) * 17px);
   transform: translateX(-50%) rotate(-0.8deg);
@@ -625,27 +630,171 @@
   border: 3px solid var(--ink);
   border-top: 0;
   border-bottom: 0;
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 0,
-    #000 calc(var(--k) * 16px)
-  );
-  mask-image: linear-gradient(
-    180deg,
-    transparent 0,
-    #000 calc(var(--k) * 16px)
-  );
 }
 
-/* the sheet: slightly crumpled photocopy paper (a couple of crease facets
-   and a toner smudge, all plain gradients), inked edge, hard shadow */
-.flyerSheet {
+/* everything on the post (what usePoleFit measures); slides aside with --dx */
+.notice {
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(var(--dx));
+}
+
+/* the board: speckled cork in a plain wooden frame, inked inside and out,
+   with a hard drop shadow, under a little rain cap */
+.cork {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--k) * 76px);
+  border: calc(var(--k) * 5px) solid var(--frame);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle, var(--cork-dot) 0 0.9px, transparent 1.4px) 0 0 /
+      calc(var(--k) * 6px) calc(var(--k) * 5px),
+    radial-gradient(circle, var(--cork-fleck) 0 0.8px, transparent 1.3px)
+      calc(var(--k) * 3px) calc(var(--k) * 2px) / calc(var(--k) * 7px)
+      calc(var(--k) * 6px),
+    radial-gradient(
+      ellipse at 78% 82%,
+      rgba(98, 58, 26, 0.22) 0 22%,
+      transparent 23%
+    ),
+    var(--cork);
+  box-shadow:
+    0 0 0 2.5px var(--ink),
+    inset 0 0 0 2px var(--ink),
+    inset 0 calc(var(--k) * 4px) 0 rgba(27, 21, 17, 0.2),
+    -6px 6px 0 2.5px rgba(27, 21, 17, 0.35);
+  transform: rotate(0.6deg);
+}
+
+/* the rain cap: one plank with a lit top edge, wider than the board */
+.cork::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--k) * -11px);
+  right: calc(var(--k) * -11px);
+  top: calc(var(--k) * -14px);
+  height: calc(var(--k) * 8px);
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--frame-lit) 0 35%,
+    var(--frame) 35% 100%
+  );
+  box-shadow: -5px 4px 0 rgba(27, 21, 17, 0.3);
+}
+
+/* a note pinned to the cork */
+.note {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: calc(var(--k) * 8px) calc(var(--k) * 6px) calc(var(--k) * 4px);
+  border: 1.5px solid var(--ink);
+  border-radius: 1px;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.32);
+}
+
+/* a pushpin: a coloured head with a highlight, inked */
+.pin {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: calc(var(--k) * 2px);
+  width: calc(var(--k) * 7px);
+  height: calc(var(--k) * 7px);
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(
+      circle at 35% 35%,
+      rgba(255, 255, 255, 0.75) 0 18%,
+      transparent 22%
+    ),
+    var(--pin, #d8352a);
+  box-shadow: -1.5px 1.5px 0 rgba(27, 21, 17, 0.35);
+}
+
+.scrawl {
+  display: block;
+  flex: none;
+  width: calc(var(--k) * var(--sw) * 1px);
+  height: calc(var(--k) * var(--sh) * 1px);
+  opacity: 0.85;
+}
+
+/* a yellow sticky note, top left, curling off the cork a little */
+.sticky {
+  left: calc(var(--k) * 7px);
+  top: calc(var(--k) * 7px);
+  width: calc(var(--k) * 31px);
+  height: calc(var(--k) * 31px);
+  padding-top: calc(var(--k) * 6px);
+  background: linear-gradient(
+      200deg,
+      transparent 0 78%,
+      rgba(27, 21, 17, 0.14) 78%
+    ),
+    var(--sticky);
+  transform: rotate(-7deg);
+}
+
+/* the LOST CAT notice, top right */
+.lost {
+  right: calc(var(--k) * 6px);
+  top: calc(var(--k) * 3px);
+  width: calc(var(--k) * 48px);
+  height: calc(var(--k) * 44px);
+  gap: calc(var(--k) * 1px);
+  padding-top: calc(var(--k) * 10px);
+  background: var(--card);
+  transform: rotate(5deg);
+}
+
+.lostHead {
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: calc(var(--k) * 8px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.catDoodle {
+  display: block;
+  width: calc(var(--k) * 19px);
+  height: calc(var(--k) * 15px);
+}
+
+/* the tear-off sheet and its tabs, pinned over the board's bottom edge */
+.sheetUnit {
+  position: relative;
+  width: calc(var(--k) * 84px);
+  margin-top: calc(var(--k) * -31px);
+  transform: translateX(calc(var(--k) * -4px)) rotate(-1.6deg);
+  transform-origin: 50% 0;
+}
+
+/* the sheet: slightly crumpled photocopy paper (a crease facet, all plain
+   gradients), inked edge, hard shadow; just the cap doodle and a scrawl */
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--k) * 4px);
+  height: calc(var(--k) * 34px);
+  padding: calc(var(--k) * 8px) calc(var(--k) * 6px) calc(var(--k) * 2px);
   background: linear-gradient(
       112deg,
       transparent 0 41%,
@@ -653,91 +802,20 @@
       transparent 42%
     ),
     linear-gradient(200deg, transparent 0 63%, rgba(90, 80, 60, 0.1) 63% 100%),
-    radial-gradient(
-      ellipse at 88% 18%,
-      rgba(42, 37, 33, 0.16) 0 8%,
-      transparent 9%
-    ),
     var(--paper);
-  border: 2.5px solid var(--ink);
+  border: 2px solid var(--ink);
   border-bottom: 0;
-  border-radius: 3px 5px 0 0;
-  box-shadow: -5px 5px 0 rgba(27, 21, 17, 0.4);
+  border-radius: 2px 3px 0 0;
+  box-shadow: -4px 4px 0 rgba(27, 21, 17, 0.35);
   color: var(--toner);
-  transform: translateX(var(--dx)) rotate(-1.6deg);
-  transform-origin: 50% 0;
 }
 
-.flyerHead {
-  margin: 0;
-  font-family: 'Permanent Marker', 'Knewave', cursive;
-  font-size: calc(var(--k) * 18px);
-  line-height: 0.95;
-  letter-spacing: 0.02em;
-  text-align: center;
-  text-transform: uppercase;
-  color: var(--ink);
-}
-
-.flyerDoodle {
+.capDoodle {
   display: block;
   flex: none;
-  width: calc(var(--k) * 29px);
-  height: calc(var(--k) * 22px);
-  margin-right: calc(var(--k) * 3px);
+  width: calc(var(--k) * 25px);
+  height: calc(var(--k) * 19px);
   transform: rotate(-9deg);
-}
-
-.flyerSub {
-  margin: 0;
-  font-family: 'Courier Prime', var(--font-mono);
-  font-weight: 700;
-  width: 100%;
-  margin-top: calc(var(--k) * 3px);
-  font-size: calc(var(--k) * 10px);
-  line-height: 1.2;
-  text-align: center;
-  white-space: nowrap;
-  color: var(--toner);
-}
-
-/* a strip of masking tape over the top edge, onto the pole */
-.tape {
-  position: absolute;
-  left: 50%;
-  top: calc(var(--k) * -9px);
-  width: calc(var(--k) * 44px);
-  height: calc(var(--k) * 15px);
-  transform: translateX(-46%) rotate(4deg);
-  background: var(--tape);
-  border-left: 1.5px dashed rgba(27, 21, 17, 0.35);
-  border-right: 1.5px dashed rgba(27, 21, 17, 0.35);
-  box-shadow: 0 1px 0 rgba(27, 21, 17, 0.18);
-}
-
-/* two staples: one up in the left corner, one lower right */
-.staples::before,
-.staples::after {
-  content: '';
-  position: absolute;
-  width: calc(var(--k) * 11px);
-  height: calc(var(--k) * 4px);
-  box-sizing: border-box;
-  border: 1.8px solid var(--ink);
-  border-bottom: 0;
-  background: #c9ced0;
-}
-
-.staples::before {
-  left: calc(var(--k) * 8px);
-  top: calc(var(--k) * 5px);
-  transform: rotate(-8deg);
-}
-
-.staples::after {
-  right: calc(var(--k) * 7px);
-  bottom: calc(var(--k) * 5px);
-  transform: rotate(6deg);
 }
 
 /* the fringe: vertical hand-lettered tabs, cut apart, hanging off the sheet */
@@ -747,8 +825,6 @@
   padding: 0;
   display: flex;
   align-items: flex-start;
-  transform: translateX(calc(var(--dx) - var(--k) * 1.1px)) rotate(-1.6deg);
-  transform-origin: 50% 0;
 }
 
 .tab,
@@ -807,6 +883,7 @@
   height: calc(var(--k) * 7px);
   background: var(--paper);
   border-left: 2px solid var(--ink);
+  border-right: 2px solid var(--ink);
   clip-path: polygon(
     0 0,
     100% 0,
@@ -857,10 +934,6 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
   box-shadow: 0 0 0 7px var(--ink);
-}
-
-.tab a[aria-hidden='true'] {
-  cursor: pointer;
 }
 
 /* ----------------------------------------------------------------- mailbox */
@@ -1087,25 +1160,36 @@
   }
 }
 
-/* phones: a stubbier flyer, so it can sit over Mike's head and still stay
-   under the intro and the sun / moon button */
+/* phones: a shorter board (just the LOST CAT notice over the sheet), so it
+   can sit over Mike's head and still stay under the intro and the sun /
+   moon button */
 @media (max-width: 480px) {
-  .flyerSheet {
-    padding-top: calc(var(--k) * 6px);
-    padding-bottom: calc(var(--k) * 3px);
+  .cork {
+    height: calc(var(--k) * 66px);
   }
 
-  .flyerSub {
+  .sticky {
     display: none;
   }
 
-  .flyerHead {
-    font-size: calc(var(--k) * 14.5px);
+  .lost {
+    right: calc(var(--k) * 14px);
+    top: calc(var(--k) * 2px);
+    height: calc(var(--k) * 36px);
+    padding-top: calc(var(--k) * 9px);
   }
 
-  .flyerDoodle {
-    width: calc(var(--k) * 24px);
-    height: calc(var(--k) * 18px);
+  .lost .scrawl {
+    display: none;
+  }
+
+  .sheetUnit {
+    margin-top: calc(var(--k) * -24px);
+  }
+
+  .sheet {
+    height: calc(var(--k) * 29px);
+    padding-top: calc(var(--k) * 7px);
   }
 
   .tab a {
@@ -1169,14 +1253,19 @@
   --wood-shade: #45362a;
 }
 
-/* the flyer: cool photocopy paper, a darker pole with a moonlit edge */
+/* the bulletin board: cool paper, darker cork and wood, a moonlit edge */
 :global(html[data-night]) .flyer {
   --paper: #dcdcd8;
-  --paper-sh: #b9b9b6;
+  --card: #e2ded3;
+  --sticky: #cfc283;
+  --cork: #8f6a4f;
+  --cork-dot: rgba(48, 30, 18, 0.55);
+  --cork-fleck: rgba(205, 196, 200, 0.3);
   --pole: #5b4433;
   --pole-lit: #8d8aa0;
   --pole-sh: #33271e;
-  --tape: rgba(226, 205, 150, 0.82);
+  --frame: #67503d;
+  --frame-lit: #8f8ba0;
 }
 
 :global(html[data-night]) .tab a:hover,

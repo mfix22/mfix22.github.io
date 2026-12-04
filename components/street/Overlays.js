@@ -557,7 +557,9 @@ function usePoleFit(
 
   useEffect(() => {
     const nav = ref.current
-    const list = nav && nav.querySelector('ul')
+    // the block to fit: [data-fit-body] if the cluster marks one, else its list
+    const list =
+      nav && (nav.querySelector('[data-fit-body]') || nav.querySelector('ul'))
     if (!list) return undefined
     const measure = () => {
       const host = nav.offsetParent
@@ -876,15 +878,14 @@ export function Signpost({
   )
 }
 
-// The tear-off flyer: one stapled sheet per pole, its fringe of tabs
-// alternating the social links. The third tab's already been torn off.
-const TORN = 2
+// The bulletin board's tear-off sheet: one tab per social link, then a stub
+// where somebody's already torn one off.
 
-// A tiny ink doodle of Mike's trucker cap in the flyer's corner.
+// A tiny ink doodle of Mike's trucker cap on the tear-off sheet.
 function CapDoodle() {
   return (
     <svg
-      className={styles.flyerDoodle}
+      className={styles.capDoodle}
       viewBox="0 0 40 30"
       aria-hidden="true"
       focusable="false"
@@ -907,9 +908,76 @@ function CapDoodle() {
   )
 }
 
-// A photocopied "ALSO ONLINE" flyer stapled and taped to a utility pole at
-// the street corner, with tear-off tabs for the social links. Placed exactly
-// like the street-name sign it replaced (layout.streetSign + usePoleFit).
+// The ginger tom from the curb, drawn small for a LOST CAT notice (he's
+// sitting a few feet away, unbothered).
+function CatDoodle() {
+  return (
+    <svg
+      className={styles.catDoodle}
+      viewBox="0 0 30 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M5,22.5 C3,15 4.5,10 7.5,8.2 L6.8,1.8 L12,6.4 C14,5.9 16,5.9 18,6.4 L23.2,1.8 L22.5,8.2 C25.5,10 27,15 25,22.5 Z"
+        fill="#c0632e"
+      />
+      <path
+        d="M8.3,6.8 L8,3.8 L10.6,6.2 Z M21.7,6.8 L22,3.8 L19.4,6.2 Z"
+        fill="#6f3a1e"
+      />
+      <path
+        d="M5,22.5 C3,15 4.5,10 7.5,8.2 L6.8,1.8 L12,6.4 C14,5.9 16,5.9 18,6.4 L23.2,1.8 L22.5,8.2 C25.5,10 27,15 25,22.5 M9.6,13.6 C10.8,12.9 12.2,12.9 13.2,13.6 M16.8,13.6 C17.8,12.9 19.2,12.9 20.4,13.6 M15,8 L15,10.4 M12.8,8.6 L13.4,10.6 M17.2,8.6 L16.6,10.6 M14.2,16.4 L15.8,16.4 L15,17.4 Z M15,17.4 C14.6,18.8 13.2,19.2 12.2,18.6 M15,17.4 C15.4,18.8 16.8,19.2 17.8,18.6 M3,16.5 L8,17.2 M3.5,19.6 L8,18.8 M27,16.5 L22,17.2 M26.5,19.6 L22,18.8"
+        fill="none"
+        stroke="#1b1511"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+// Handwriting too small to read: a few wavy pen lines of the given lengths
+// (in viewBox units, 4 per row).
+function Scribble({ rows, className }) {
+  const w = Math.max(...rows) + 4
+  const h = rows.length * 6 + 2
+  let d = ''
+  rows.forEach((len, i) => {
+    const y = 5 + i * 6
+    d += `M2,${y}`
+    for (let x = 0; x < len; x += 4)
+      d += ` q1,${i % 2 ? 1.6 : -1.6} 2,0 q1,${i % 2 ? -1.6 : 1.6} 2,0`
+  })
+  return (
+    <svg
+      className={className}
+      viewBox={`0 0 ${w} ${h}`}
+      style={{ '--sw': w, '--sh': h }}
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d={d}
+        fill="none"
+        stroke="#2a2521"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+// A neighbourhood bulletin board on a wooden post at the street corner: a
+// cork board under a little rain cap, with a sticky note, a LOST CAT notice
+// and, pinned over the bottom edge, a sheet with nothing on it but a doodle
+// of Mike's cap and a fringe of tear-off tabs that carry the social links.
+// Placed exactly like the street-name sign it replaced (layout.streetSign +
+// usePoleFit, which measures the [data-fit-body] block).
+const TORN_STUBS = 1
+
 export function PoleFlyer({
   at,
   scale,
@@ -925,7 +993,7 @@ export function PoleFlyer({
   const post = pole * k
   const ref = useRef(null)
   const n = links ? links.length : 0
-  // the curb props' box is a rough estimate and the flyer is a broad sheet,
+  // the curb props' box is a rough estimate and the board is a broad thing,
   // so give the hydrant and the cat a little more room
   const pad = 12
   const roomy = useMemo(
@@ -955,12 +1023,9 @@ export function PoleFlyer({
     skySel: 'button[class*=sunButton]',
   })
   if (!at || !n) return null
-  // live tabs first (one per link), then repeats; one slot left torn off
-  const slots = Math.max(4, n * 2)
-  const tabs = []
-  for (let i = 0; i < slots; i++) {
-    tabs.push(i === TORN ? null : { link: links[i % n], live: i < n })
-  }
+  // one live tab per link, then the torn-off stub(s)
+  const tabs = links.map((link) => ({ link }))
+  for (let i = 0; i < TORN_STUBS; i++) tabs.push(null)
   return (
     <nav
       ref={ref}
@@ -969,39 +1034,46 @@ export function PoleFlyer({
       aria-label="Elsewhere"
     >
       <span className={styles.flyerPole} aria-hidden="true" />
-      <div className={styles.flyerSheet}>
-        <span className={styles.tape} aria-hidden="true" />
-        <span className={styles.staples} aria-hidden="true" />
-        <CapDoodle />
-        <p className={styles.flyerHead}>
-          Also
-          <br />
-          online
-        </p>
-        <p className={styles.flyerSub} aria-hidden="true">
-          take one ↓
-        </p>
+      <div className={styles.notice} data-fit-body="">
+        <div className={styles.cork} aria-hidden="true">
+          <span className={cx(styles.note, styles.sticky)}>
+            <span className={styles.pin} style={{ '--pin': '#d8352a' }} />
+            <Scribble className={styles.scrawl} rows={[18, 22, 14, 20]} />
+          </span>
+          <span className={cx(styles.note, styles.lost)}>
+            <span className={styles.pin} style={{ '--pin': '#3fb0a4' }} />
+            <span className={styles.lostHead}>Lost cat</span>
+            <CatDoodle />
+            <Scribble className={styles.scrawl} rows={[24]} />
+          </span>
+        </div>
+        <div className={styles.sheetUnit}>
+          <div className={styles.sheet} aria-hidden="true">
+            <span className={styles.pin} style={{ '--pin': '#d7a23c' }} />
+            <CapDoodle />
+            <Scribble className={styles.scrawl} rows={[22, 26, 16]} />
+          </div>
+          <ul className={styles.tabs}>
+            {tabs.map((t, i) =>
+              t ? (
+                <li key={i} className={styles.tab}>
+                  <a
+                    href={t.link.href}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    style={{ '--tilt': `${tiltFor(i + 3, 2.2).toFixed(2)}deg` }}
+                  >
+                    <span className={styles.tabText}>{t.link.label}</span>
+                    <ExternalHint />
+                  </a>
+                </li>
+              ) : (
+                <li key={i} className={styles.torn} aria-hidden="true" />
+              ),
+            )}
+          </ul>
+        </div>
       </div>
-      <ul className={styles.tabs}>
-        {tabs.map((t, i) =>
-          t ? (
-            <li key={i} className={styles.tab}>
-              <a
-                href={t.link.href}
-                target="_blank"
-                rel="noreferrer noopener"
-                {...(t.live ? null : { tabIndex: -1, 'aria-hidden': 'true' })}
-                style={{ '--tilt': `${tiltFor(i + 3, 2.2).toFixed(2)}deg` }}
-              >
-                <span className={styles.tabText}>{t.link.label}</span>
-                {t.live ? <ExternalHint /> : null}
-              </a>
-            </li>
-          ) : (
-            <li key={i} className={styles.torn} aria-hidden="true" />
-          ),
-        )}
-      </ul>
     </nav>
   )
 }
