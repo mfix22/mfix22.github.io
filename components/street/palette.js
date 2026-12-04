@@ -106,7 +106,6 @@ export const MIKE = {
   tee: '#efe4c7', // cream tee with a tiny sunset print
   teeShade: '#a99d8b',
   print: SIGNAL,
-  printBars: '#d39a3a',
   jean: '#557599',
   jeanShade: '#33465f',
   shoe: '#ebe1c6', // chunky cream high-tops

@@ -434,8 +434,8 @@ const TORSO_O = [150, 388]
 // the leg, undoes the leg's stretch about the ankle so it never distorts.
 const SOLE_Y = 690
 const LEGS = {
-  l: { side: -1, J: [123, 470], A: [114, 600] },
-  r: { side: 1, J: [177, 470], A: [186, 600] },
+  l: { side: -1, J: [123, 470], A: [120, 600] },
+  r: { side: 1, J: [177, 470], A: [180, 600] },
 }
 
 function foot(q, side) {
@@ -456,7 +456,8 @@ function legPose(p, k, still) {
   const q = side < 0 ? p : (p + 0.5) % 1
   const f = foot(q, side)
   const a = (f.rot * Math.PI) / 180
-  // the ankle point A sits 90 units straight above the sole centre
+  // the ankle point A sits 90 units straight above the sole (the shoe hangs
+  // its collar on A; its toe-out lean is drawn into the shoe itself)
   const sole = [A[0] + f.x, SOLE_Y + f.y]
   const ankle = [
     sole[0] + f.s * 90 * Math.sin(a),
@@ -588,16 +589,17 @@ const CSS = [
 ].join('\n')
 
 // ============================================================ shoes
-// A chunky high-top seen from the front, standing flat with its sole centre
-// on (cx, base); k scales it and `turn` toes it out (degrees).
-function shoe(cx, base, k, seed, turn = 0) {
-  const ca = Math.cos((turn * Math.PI) / 180)
-  const sa = Math.sin((turn * Math.PI) / 180)
+// A chunky high-top seen from the front, standing flat on y = base with its
+// ankle collar centred on x = cx, right under the jeans cuff; k scales it.
+// `lean` toes it out: it shears everything below the ankle (90 units up)
+// sideways by that much per unit, so the collar stays inside the cuff and
+// the sole stays flat while the toe box sits a little to the outside.
+function shoe(cx, base, k, seed, lean = 0) {
   const tip = 1
   const Q = (dx, dy, c) => {
     const x = dx * k
     const y = dy * k
-    const p = [cx + x * ca - y * sa, base + x * sa + y * ca]
+    const p = [cx + x + lean * (y + 90), base + y]
     return c ? [p[0], p[1], 1] : p
   }
   const sole = S([
@@ -690,8 +692,8 @@ function shoe(cx, base, k, seed, turn = 0) {
   }
 }
 
-const SHOE_L = shoe(LEGS.l.A[0], SOLE_Y, 1.02, 10, -5)
-const SHOE_R = shoe(LEGS.r.A[0], SOLE_Y, 1.02, 40, 5)
+const SHOE_L = shoe(LEGS.l.A[0], SOLE_Y, 1.02, 10, -0.04)
+const SHOE_R = shoe(LEGS.r.A[0], SOLE_Y, 1.02, 40, 0.04)
 
 // ============================================================ legs
 // Skinny jeans, both straight in the neutral pose. Their tops tuck under the
@@ -1105,11 +1107,6 @@ const TEE_INK =
     W_FINE * 0.8,
     214,
   )
-// tiny print on the tee: a red sun over a horizon, very small
-const TEE_PRINT_SUN = 'M147,296a8,8 0 0 1 16,0Z'
-const TEE_PRINT_BARS =
-  'M145,298.5h20v2.2h-20Z M147,302.5h16v2h-16Z M149.5,306h11v1.8h-11Z'
-
 // Open camp shirt. Left panel (viewer's left), right panel (dropped shoulder).
 const SHIRT_L = S([
   [127, 238, 1],
@@ -2153,8 +2150,6 @@ export const Mike = memo(function Mike({ x, y, height, peace = false }) {
             <path d={NECK_INK} fill={INK} />
             <path d={TEE_FILL} fill={TEE} />
             <path d={TEE_SH_D} fill={TEE_SH} />
-            <path d={TEE_PRINT_SUN} fill={STRIPE} />
-            <path d={TEE_PRINT_BARS} fill={MIKE.printBars} />
             <path d={TEE_INK} fill={INK} />
 
             {/* ---- coffee upper arm, under the shirt */}
