@@ -766,7 +766,7 @@ export function Street({ markdoc }) {
       })}
 
       <footer ref={footerRef} className={styles.footer}>
-        <span>© 2016–{year} Mike Fix 🤙🏻</span>
+        <span>© 2016–{year} Mike Fix</span>
         <span className={styles.sep}> · </span>
         <span>
           <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> ·{' '}

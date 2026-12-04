@@ -23,7 +23,7 @@ export default function App({ Component, pageProps }) {
         <Component {...pageProps} />
         <footer>
           <p className="small">
-            <hr />© 2016–{new Date().getFullYear()} Mike Fix 🤙🏻
+            <hr />© 2016–{new Date().getFullYear()} Mike Fix
             <br />
             <Link href="https://github.com/mfix22/mikefix.me">
               Open-source
