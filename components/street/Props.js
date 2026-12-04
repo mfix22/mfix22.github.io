@@ -23,6 +23,9 @@ import {
   CREAM,
   INK,
   MUSTARD,
+  NIGHT_HT,
+  NIGHT_POOL,
+  NIGHT_WARM_HOT,
   OLIVE,
   PAPER,
   RUST,
@@ -86,6 +89,50 @@ function taps(lamp) {
     ARM_Y + 0.12,
     lamp.z,
   ])
+}
+
+// Street lights at night: the pool of light under each cobra head (the poles
+// near enough to have one, see drawPole), REACH out over the road.
+const REACH = 1.7
+const POOL_R = 2.4
+const hasHead = (layout, lamp) => layout.pxPerUnit(lamp.z) >= 8
+const poolX = (lamp, lean) =>
+  lamp.x - Math.sign(lamp.x) * (REACH + 0.3) + lean * (ARM_Y - 1.1)
+
+/**
+ * The night's pools of lamplight on the asphalt and sidewalk under every
+ * street light, as path data: `flat` (the bright middle, a warm wash) and
+ * `dots` (a wider halftone fringe). Scene.js draws them on the ground, under
+ * everything that stands on it.
+ */
+export function lampPools(layout) {
+  let flat = ''
+  let dots = ''
+  const ring = (lamp, R) => {
+    const x = poolX(lamp, leanOf(lamp))
+    const pts = []
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2
+      const z = lamp.z + Math.sin(a) * R * 1.25
+      if (z < layout.zNear) return ''
+      pts.push(layout.project(x + Math.cos(a) * R, 0, z))
+    }
+    return poly(cw(pts))
+  }
+  // the nearest light's pool sits right round Mike's feet: keep it smaller
+  // and its halftone fainter (`nearDots`), so it doesn't upstage him
+  let near = null
+  for (const lamp of layout.lamps)
+    if (hasHead(layout, lamp) && (!near || lamp.z < near.z)) near = lamp
+  let nearDots = ''
+  for (const lamp of layout.lamps) {
+    if (!hasHead(layout, lamp)) continue
+    const R = lamp === near ? POOL_R * 0.7 : POOL_R
+    flat += ring(lamp, R * 0.62)
+    if (lamp === near) nearDots += ring(lamp, R)
+    else dots += ring(lamp, R)
+  }
+  return { flat, dots, nearDots }
 }
 
 /** Ground shadow of a pole (path data) for the scene's cast-shadow path. */
@@ -297,9 +344,9 @@ function drawPole(layout, lamp) {
   }
   // cobra-head street light reaching over the road
   let head = null
-  if (lod >= 2) {
+  if (hasHead(layout, lamp)) {
     const ly = ARM_Y - 1.5
-    const reach = 1.7
+    const reach = REACH
     const p0 = Q(lamp.x, ly)
     const p1 = Q(lamp.x - side * reach * 0.6, ly + 0.45)
     const p2 = Q(lamp.x - side * reach, ly + 0.4)
@@ -317,7 +364,13 @@ function drawPole(layout, lamp) {
       [p2[0] - side * hw * 0.8, p2[1] + hh * 0.9],
       [p2[0] - side * hw * 0.35, p2[1] + hh * 0.9],
     ]
-    head = { body: poly(hd), lens: poly(lens) }
+    // at night, a cone of light from the lens down to its pool on the
+    // ground (lampPools)
+    const R = POOL_R * 0.8
+    const gx = poolX(lamp, lean)
+    const lo = [lens[2], lens[3]].sort((a, b) => a[0] - b[0])
+    const cone = [lo[0], lo[1], P(gx + R, 0, lamp.z), P(gx - R, 0, lamp.z)]
+    head = { body: poly(hd), lens: poly(lens), cone: poly(cone) }
     inkD +=
       brush(spline([p0, p1, p2], { step: 2 }), {
         w: sw * 1.1,
@@ -370,8 +423,16 @@ export const Lamp = memo(function Lamp({ layout, lamp }) {
       {g.ins && <path d={g.ins} fill={k.ins} />}
       {g.can && <path d={g.can.body} fill={k.metal} />}
       {g.can && <path d={g.can.shade} fill={k.metalShade} />}
+      {g.head && (
+        <path
+          className="nt"
+          d={g.head.cone}
+          opacity="0.16"
+          style={{ fill: NIGHT_POOL }}
+        />
+      )}
       {g.head && <path d={g.head.body} fill={k.metalMid} />}
-      {g.head && <path d={g.head.lens} fill={LENS} />}
+      {g.head && <path className="px-lens" d={g.head.lens} fill={LENS} />}
       {g.fly && <path d={g.fly.sheet} fill={PAPER} />}
       {g.fly && <path d={g.fly.head} fill={SIGNAL} />}
       <path d={g.ink} fill={INK} />
@@ -529,6 +590,11 @@ const CSS = `
 @media (prefers-reduced-motion: reduce) {
   .px-flock, .px-flap, .px-tail, .px-blink { animation: none; }
 }
+/* night (night.js): the street lights are on, the flock has gone to roost
+   and the cat's eyes catch the light */
+html[data-night] .px-lens { fill: ${NIGHT_WARM_HOT}; }
+html[data-night] .px-flock { display: none; }
+html[data-night] .px-blink { fill: #e3f07a; }
 `
 
 // A flying bird as two tapered brush wings meeting at the body (one filled

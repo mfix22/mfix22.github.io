@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { depthSorted } from './geometry'
 import { House, houseShadow } from './House'
 import { SUN_GROUND, area, poly } from './ink'
 import { Mike, mikeShadow } from './Mike'
-import { CAST, INK } from './palette'
-import { Extras, Lamp, poleShadow, propShadows } from './Props'
+import { NIGHT_ATTR, nightSheet } from './night'
+import { CAST, INK, NIGHT_HT, NIGHT_POOL } from './palette'
+import { Extras, Lamp, lampPools, poleShadow, propShadows } from './Props'
 import { Road } from './Road'
 import { Sky } from './Sky'
 import { Tree, treeShadow } from './Tree'
@@ -105,6 +106,41 @@ const HOUSES = 3
 const REST = 4
 const stageOf = (kind) => (kind === 'house' ? HOUSES : REST)
 
+// The night grade (night.js nightSheet) is scoped to this class.
+const SCOPE = 'st-scene'
+const SHEET_ID = 'st-night-sheet'
+
+// The scene's night colours: a stylesheet in <head> with a night partner
+// for every flat colour the scene uses, built the first time the scene is
+// complete at night and rebuilt whenever the layout changes after that (a
+// resize can bring new depth-hazed colours). By day it isn't built at all.
+// It runs as a layout effect, so it lands before the scene's first visible
+// paint (or, on a toggle, inside the crossfade's DOM update).
+function useNightSheet(svg, ready, night, layout) {
+  const built = useRef(null)
+  useLayoutEffect(() => {
+    const el = svg.current
+    if (!el || !ready || built.current === layout) return
+    // (the boot script may have made it night before React caught up)
+    if (!night && !document.documentElement.hasAttribute(NIGHT_ATTR)) return
+    let sheet = document.getElementById(SHEET_ID)
+    if (!sheet) {
+      sheet = document.createElement('style')
+      sheet.id = SHEET_ID
+      document.head.appendChild(sheet)
+    }
+    sheet.textContent = nightSheet(el, SCOPE)
+    built.current = layout
+  }, [svg, ready, night, layout])
+  useEffect(
+    () => () => {
+      const sheet = document.getElementById(SHEET_ID)
+      if (sheet) sheet.remove()
+    },
+    [],
+  )
+}
+
 export function Scene({
   layout,
   introBox,
@@ -114,6 +150,7 @@ export function Scene({
   onOpen,
   peace,
   onMike,
+  night = false,
 }) {
   const [stage, setStage] = useState(0)
   useEffect(() => {
@@ -144,9 +181,14 @@ export function Scene({
     [layout, peace, cast],
   )
 
+  const pools = useMemo(() => (cast ? lampPools(layout) : null), [layout, cast])
+  const svg = useRef(null)
+  useNightSheet(svg, stage >= REST, night, layout)
+
   return (
     <svg
-      className={className}
+      ref={svg}
+      className={className ? `${className} ${SCOPE}` : SCOPE}
       viewBox={`0 0 ${layout.W.toFixed(1)} ${layout.H}`}
       preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
@@ -155,7 +197,39 @@ export function Scene({
     >
       {stage >= SKY && <Sky layout={layout} introBox={introBox} />}
       {stage >= SKY && <Road layout={layout} />}
-      {cast && <path d={shadows + mikeCast} fill={INK} opacity={CAST} />}
+      {cast && (
+        <path
+          className="st-cast"
+          d={shadows + mikeCast}
+          fill={INK}
+          opacity={CAST}
+        />
+      )}
+      {/* night only (Sky.js .nt): pools of lamplight on the ground */}
+      {pools && pools.dots && (
+        <path
+          className="nt"
+          d={pools.dots}
+          fill={`url(#${NIGHT_HT.glow2})`}
+          opacity="0.55"
+        />
+      )}
+      {pools && pools.nearDots && (
+        <path
+          className="nt"
+          d={pools.nearDots}
+          fill={`url(#${NIGHT_HT.glow2})`}
+          opacity="0.28"
+        />
+      )}
+      {pools && pools.flat && (
+        <path
+          className="nt"
+          d={pools.flat}
+          opacity="0.3"
+          style={{ fill: NIGHT_POOL }}
+        />
+      )}
 
       {items.map(({ kind, item }) => {
         if (stageOf(kind) > stage) return null

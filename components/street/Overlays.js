@@ -176,9 +176,14 @@ function PlyBoard({ seed }) {
       aria-hidden="true"
       focusable="false"
     >
-      <path d={g.board} fill={PLY} />
-      <path d={g.grain} fill={PLY_GRAIN} opacity="0.6" />
-      <path d={g.paint} fill={PAINT} />
+      <path className={styles.nPly} d={g.board} fill={PLY} />
+      <path
+        className={styles.nPlyGrain}
+        d={g.grain}
+        fill={PLY_GRAIN}
+        opacity="0.6"
+      />
+      <path className={styles.nPaint} d={g.paint} fill={PAINT} />
       <path d={g.ink} fill={INK} />
     </svg>
   )
@@ -542,6 +547,7 @@ function usePoleFit(
     tightClass,
     extra = 0,
     edge = 8,
+    skySel = null,
   },
 ) {
   const [fit, setFit] = useState(NO_FIT)
@@ -601,15 +607,23 @@ function usePoleFit(
       const { w, h, cap } = natural
       const lo = edge
       const hi = W - edge
-      // the intro only caps clusters that sit (partly) underneath it
+      // the intro (and any sky controls, e.g. the sun / moon button) only
+      // caps clusters that sit (partly) underneath it
+      const caps = intro ? [intro] : []
+      if (skySel)
+        document.querySelectorAll(skySel).forEach((e) => {
+          if (!nav.contains(e)) caps.push(e.getBoundingClientRect())
+        })
       const ceilingFor = (left, width) => {
-        if (!intro) return 8
         const l = Math.min(left, ax - 8)
         const r = Math.max(left + width, ax + 8)
-        const under =
-          r > intro.left - hostRect.left - 8 &&
-          l < intro.right - hostRect.left + 8
-        return under ? intro.bottom - hostRect.top + 10 : 8
+        let c = 8
+        for (const o of caps) {
+          const under =
+            r > o.left - hostRect.left - 8 && l < o.right - hostRect.left + 8
+          if (under) c = Math.max(c, o.bottom - hostRect.top + 10)
+        }
+        return c
       }
 
       let left = clamp(ax - w / 2, lo, hi - w)
@@ -747,6 +761,7 @@ function usePoleFit(
     sideFirst,
     tightClass,
     extra,
+    skySel,
   ])
 
   return fit
@@ -861,10 +876,41 @@ export function Signpost({
   )
 }
 
-const SUFFIXES = ['St', 'Ave', 'Blvd', 'Ln', 'Way']
+// The tear-off flyer: one stapled sheet per pole, its fringe of tabs
+// alternating the social links. The third tab's already been torn off.
+const TORN = 2
 
-// The street corner: a green street-name blade per social link.
-export function StreetSign({
+// A tiny ink doodle of Mike's trucker cap in the flyer's corner.
+function CapDoodle() {
+  return (
+    <svg
+      className={styles.flyerDoodle}
+      viewBox="0 0 40 30"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M7,20 C6,9 12,3.5 20,3.5 C28.5,3.5 33,9.5 32.5,19.5 Z"
+        fill="#f4efe2"
+      />
+      <path d="M7,20 C6.5,15 7.5,11 10,8 L13,19.5 Z" fill="#c0392b" />
+      <path d="M32.5,19.5 C33,14 31.5,10.5 29,8 L26.5,19.5 Z" fill="#c0392b" />
+      <path
+        d="M7,20 C6,9 12,3.5 20,3.5 C28.5,3.5 33,9.5 32.5,19.5 M5,19.5 C13,17.5 27,17.5 35,19.5 C36.5,22.5 34,25 31,24.5 C24,22.5 14,22.5 8,24.5 C5,25 3.5,22 5,19.5 Z M18.5,3.6 C19,2 21,2 21.5,3.6 M12.5,13.5 C17,12 23,12 27.5,13.2"
+        fill="none"
+        stroke="#1b1511"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+// A photocopied "FOLLOW MIKE!" flyer stapled and taped to a utility pole at
+// the street corner, with tear-off tabs for the social links. Placed exactly
+// like the street-name sign it replaced (layout.streetSign + usePoleFit).
+export function PoleFlyer({
   at,
   scale,
   pole = 84,
@@ -878,43 +924,84 @@ export function StreetSign({
   const k = at ? sizeK(at.scale, scale, 0.84, maxK) : 1
   const post = pole * k
   const ref = useRef(null)
+  const n = links ? links.length : 0
+  // the curb props' box is a rough estimate and the flyer is a broad sheet,
+  // so give the hydrant and the cat a little more room
+  const pad = 12
+  const roomy = useMemo(
+    () =>
+      (obstacles || []).map((o) => ({
+        left: o.left - pad,
+        right: o.right + pad,
+        top: o.top - pad,
+        bottom: o.bottom + pad,
+      })),
+    [obstacles],
+  )
   const fit = usePoleFit(ref, {
     ax: at ? at.x * scale : 0,
     ay: at ? at.y * scale : 0,
     post,
     k,
     mike,
-    obstacles,
+    obstacles: roomy,
     ceilingRef,
     floorRef,
     sideFirst: true,
-    extra: links ? links.length : 0,
-    // room for a focused blade's grow and focus ring at the screen edge
+    extra: n,
+    // room for a lifted tab's focus ring at the screen edge
     edge: 20,
+    // never paper over the sun / moon button
+    skySel: 'button[class*=sunButton]',
   })
-  if (!at || !links || !links.length) return null
+  if (!at || !n) return null
+  // live tabs first (one per link), then repeats; one slot left torn off
+  const slots = Math.max(4, n * 2)
+  const tabs = []
+  for (let i = 0; i < slots; i++) {
+    tabs.push(i === TORN ? null : { link: links[i % n], live: i < n })
+  }
   return (
     <nav
       ref={ref}
-      className={styles.streetSign}
+      className={styles.flyer}
       style={poleStyle(at, scale, k, post, fit)}
       aria-label="Elsewhere"
     >
-      <span className={styles.finialBall} aria-hidden="true" />
-      <ul>
-        {links.map((l, i) => (
-          <li key={l.href} className={i % 2 ? styles.bladeAlt : styles.blade}>
-            <a href={l.href} target="_blank" rel="noreferrer noopener">
-              {l.label}{' '}
-              <span className={styles.bladeSuffix} aria-hidden="true">
-                {SUFFIXES[i % SUFFIXES.length]}
-              </span>
-              <ExternalHint />
-            </a>
-          </li>
-        ))}
+      <span className={styles.flyerPole} aria-hidden="true" />
+      <div className={styles.flyerSheet}>
+        <span className={styles.tape} aria-hidden="true" />
+        <span className={styles.staples} aria-hidden="true" />
+        <CapDoodle />
+        <p className={styles.flyerHead}>
+          Follow
+          <br />
+          Mike!
+        </p>
+        <p className={styles.flyerSub} aria-hidden="true">
+          take one ↓
+        </p>
+      </div>
+      <ul className={styles.tabs}>
+        {tabs.map((t, i) =>
+          t ? (
+            <li key={i} className={styles.tab}>
+              <a
+                href={t.link.href}
+                target="_blank"
+                rel="noreferrer noopener"
+                {...(t.live ? null : { tabIndex: -1, 'aria-hidden': 'true' })}
+                style={{ '--tilt': `${tiltFor(i + 3, 2.2).toFixed(2)}deg` }}
+              >
+                <span className={styles.tabText}>{t.link.label}</span>
+                {t.live ? <ExternalHint /> : null}
+              </a>
+            </li>
+          ) : (
+            <li key={i} className={styles.torn} aria-hidden="true" />
+          ),
+        )}
       </ul>
-      <span className={styles.pole} aria-hidden="true" />
     </nav>
   )
 }
@@ -1166,7 +1253,7 @@ export function Mailbox({ at, scale, mail }) {
         />
       </svg>
       <span className={styles.mailLabel}>
-        Say hi
+        Say hi!
         <Envelope />
         <span className={styles.srOnly}> — email Mike</span>
       </span>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { LIGHT, edges, halftone, outline, poly, rng } from './ink'
 import { INK, MUSTARD } from './palette'
+import ov from './Overlays.module.css'
 import styles from './Street.module.css'
 
 const FOCUSABLE =
@@ -177,8 +178,8 @@ export function SectionCard({
               <circle {...ht.dot} />
             </pattern>
           </defs>
-          <path d={g.paper} fill={PAPER} />
-          <path d={g.band} fill={MUSTARD} />
+          <path className={ov.nPaper} d={g.paper} fill={PAPER} />
+          <path className={ov.nBand} d={g.band} fill={MUSTARD} />
           <path d={g.band} fill={`url(#${htId})`} opacity="0.5" />
           <path d={g.ink} fill={INK} />
         </svg>

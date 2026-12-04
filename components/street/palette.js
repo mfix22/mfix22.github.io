@@ -180,3 +180,106 @@ export const shadowOf = (hex, k = 0.42) => hardShadow(hex, k)
 
 /** A warm sunlit version of a base colour (k = 0.12 standard). */
 export const litOf = (hex, k = 0.12) => warmLight(hex, k)
+
+// ------------------------------------------------------------------ night
+// The night scene (night.js): the same street after dark, cosy rather than
+// spooky. Deep navy-to-violet sky with a teal horizon and a faint warm town
+// glow, a big inked crescent moon, moonlit grey-blue clouds, and the street
+// itself graded down to cool blues with warm lamplight in the windows and
+// under the street lights.
+
+// The sky gradient's stops at night (Sky.js keeps the same offsets in the
+// day gradient, with colours that reproduce the day sky exactly).
+export const NIGHT_SKY = [
+  [0, '#0c1131'], // deep navy overhead
+  [0.3, '#151d4a'],
+  [0.55, '#272c62'], // indigo
+  [0.75, '#463d72'], // dusky violet
+  [0.9, '#3f6077'], // teal at the horizon
+  [1, '#5b6a77'],
+]
+export const NIGHT_MOON = '#f6ecc8' // the lit crescent
+export const NIGHT_MOON_RIM = '#d9c99a' // its warm shadow-side band
+export const NIGHT_MOON_DARK = '#283063' // the unlit disc, a touch over the sky
+export const NIGHT_STAR = '#fbf1cf'
+export const NIGHT_WARM = '#f6c15a' // lamplit window glass
+export const NIGHT_WARM_HOT = '#ffe39a' // the brightest bits: bulbs, lenses
+export const NIGHT_SPILL = '#f3b452' // window light spilling on walls and sills
+export const NIGHT_POOL = '#f6c766' // lamplight pools on the ground
+export const NIGHT_TV = '#86d1e3' // one window's cool TV glow
+export const NIGHT_GLOW = '#e88b5c' // the town's warm glow over the horizon
+
+// The colour grades (night.js nightOf): desaturate, raise to `gamma`,
+// multiply by `mul` and add `lift` (all on 0..1 channels).
+export const NIGHT_GRADE = {
+  // the street, houses, trees, poles, props and the far ridge
+  scene: {
+    desat: 0.3,
+    gamma: 1.05,
+    mul: [0.4, 0.44, 0.66],
+    lift: [0.025, 0.03, 0.07],
+  },
+  // moonlit clouds: cool pale tops, deep indigo bellies
+  cloud: {
+    desat: 0.55,
+    gamma: 1.6,
+    mul: [0.66, 0.72, 0.86],
+    lift: [0.03, 0.035, 0.08],
+  },
+  // Mike: gentler, so he stays readable and his cap front stays white-ish
+  mike: {
+    desat: 0.2,
+    gamma: 1.15,
+    mul: [0.68, 0.74, 0.94],
+    lift: [0.02, 0.025, 0.05],
+  },
+}
+
+// Hand-picked night partners that beat the formula (scene zone only): the
+// formula turns mustard walls a muddy olive, so they go warm ochre-brown.
+export const NIGHT_PICK = {
+  '#d7a23c': '#8a6a3a', // MUSTARD
+  '#8f6f3e': '#5a4329', // MUSTARD_SH
+}
+
+// Night halftone screens, defined next to HALFTONES (Sky.js).
+export const NIGHT_HT = {
+  moon1: 'st-ht-moon1', // the moon's halo rings
+  moon2: 'st-ht-moon2',
+  glow: 'st-ht-glow', // warm lamplight dots (window spill, lamp pools)
+  glow2: 'st-ht-glow2',
+}
+export const NIGHT_HALFTONES = [
+  {
+    id: NIGHT_HT.moon1,
+    size: 8,
+    r: 1.5,
+    color: '#9fb0dc',
+    opacity: 1,
+    angle: 45,
+  },
+  {
+    id: NIGHT_HT.moon2,
+    size: 8,
+    r: 2.5,
+    color: '#b7c3e4',
+    opacity: 1,
+    angle: 45,
+  },
+  {
+    id: NIGHT_HT.glow,
+    size: 5,
+    r: 1.1,
+    color: NIGHT_SPILL,
+    opacity: 1,
+    angle: 45,
+  },
+  {
+    id: NIGHT_HT.glow2,
+    size: 5,
+    r: 1.7,
+    color: NIGHT_SPILL,
+    opacity: 1,
+    angle: 45,
+  },
+]

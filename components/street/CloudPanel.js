@@ -14,6 +14,7 @@ import {
   unionOutline,
 } from './ink'
 import { CLOUD, CLOUD_SHADE, INK } from './palette'
+import ov from './Overlays.module.css'
 import styles from './Street.module.css'
 
 // The intro panel, drawn as one of the sky's cumulus clouds: a row of puffs
@@ -266,10 +267,10 @@ export function CloudPanel({
         {/* the mauve shade is the base; the lit puffs and the flat text
             field go on top, so a hard crescent of shade stays on the side
             of every puff away from the sun */}
-        <path d={g.shape} fill={CLOUD_SHADE} />
+        <path className={ov.nCloudShade} d={g.shape} fill={CLOUD_SHADE} />
         <g clipPath={`url(#${clipId})`}>
-          <path d={g.lit} fill={CLOUD} />
-          <path d={g.belly} fill={CLOUD_SHADE} />
+          <path className={ov.nCloud} d={g.lit} fill={CLOUD} />
+          <path className={ov.nCloudShade} d={g.belly} fill={CLOUD_SHADE} />
           <rect
             x="0"
             y={g.screenY}

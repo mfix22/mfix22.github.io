@@ -17,9 +17,11 @@ import { CloudPanel } from './CloudPanel'
 import { fragment, splitContent, textOf } from './content'
 import { DEFAULT_W, H, makeLayout } from './geometry'
 import { grainTile } from './ink'
-import { Mailbox, Signpost, StreetSign, YardSign } from './Overlays'
+import { Mailbox, PoleFlyer, Signpost, YardSign } from './Overlays'
+import { useNight } from './night'
 import { Scene } from './Scene'
 import { SectionCard } from './SectionCard'
+import { sunSpot } from './Sky'
 import { useSize } from './useSize'
 import styles from './Street.module.css'
 
@@ -179,6 +181,34 @@ function curbPropsBox(layout, scale) {
   return box
 }
 
+// The sun is a real button laid over the drawn sun (the SVG stays
+// aria-hidden): it switches the street to night, where the moon stands in
+// the same spot and the same button switches back. Its hit area is the disc
+// (at least 44px across); hover and keyboard focus draw a ring round it.
+const SUN_MIN = 44
+
+function SunButton({ sun, scale, night, onToggle }) {
+  const d = Math.max(SUN_MIN, 2 * sun.r * scale)
+  // a constant name with aria-pressed (a toggle), so screen readers say
+  // "Night mode, toggle button, pressed"; the tooltip says what a click does
+  return (
+    <button
+      type="button"
+      className={styles.sunButton}
+      aria-pressed={night}
+      aria-label="Night mode"
+      title={night ? 'Switch to day' : 'Switch to night'}
+      onClick={onToggle}
+      style={{
+        left: `${(sun.x * scale).toFixed(1)}px`,
+        top: `${(sun.y * scale).toFixed(1)}px`,
+        width: `${d.toFixed(1)}px`,
+        height: `${d.toFixed(1)}px`,
+      }}
+    />
+  )
+}
+
 // The homepage: Mike walking down a sunny street. Each `##` section of
 // pages/index.md lives in one of the houses.
 export function Street({ markdoc }) {
@@ -277,6 +307,8 @@ export function Street({ markdoc }) {
   const [hovered, setHovered] = useState(null)
   const [nudge, setNudge] = useState(null)
   const [peace, setPeace] = useState(false)
+  // Night mode (night.js): html[data-night] plus the sun / moon button.
+  const { night, toggle: toggleNight } = useNight()
   const opener = useRef(null)
   const pushed = useRef(false)
   const lastOpen = useRef(null)
@@ -314,6 +346,12 @@ export function Street({ markdoc }) {
     ro.observe(el)
     return () => ro.disconnect()
   }, [size, ref])
+
+  // The sun / moon button sits exactly over the sun (or moon) Sky draws.
+  const sun = useMemo(
+    () => (scale ? sunSpot(layout, introBox) : null),
+    [layout, introBox, scale],
+  )
 
   // Cards are linkable (#work, #around-the-web, …) and the back button closes them.
   useEffect(() => {
@@ -588,6 +626,7 @@ export function Street({ markdoc }) {
           onOpen={openSection}
           peace={peace}
           onMike={onMike}
+          night={night}
         />
       ) : null}
 
@@ -634,6 +673,14 @@ export function Street({ markdoc }) {
         ref={overlayRef}
         className={`${styles.overlay} ${scale ? styles.ready : ''}`}
       >
+        {sun && (
+          <SunButton
+            sun={sun}
+            scale={scale}
+            night={night}
+            onToggle={toggleNight}
+          />
+        )}
         {scale && (
           <>
             {layout.nav === 'yard' ? (
@@ -678,7 +725,7 @@ export function Street({ markdoc }) {
                 floorRef={footerRef}
               />
             )}
-            <StreetSign
+            <PoleFlyer
               at={layout.streetSign}
               scale={scale}
               pole={layout.nav === 'yard' ? 84 : 96}

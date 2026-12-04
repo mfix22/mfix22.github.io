@@ -547,15 +547,21 @@
   }
 }
 
-/* ------------------------------------------- street-name sign (social links) */
+/* --------------------------------------- tear-off flyer (social links) */
 
-.streetSign {
+/* A photocopied "FOLLOW MIKE!" flyer stapled and taped to a wooden utility
+   pole at the street corner. The pole comes up from the ground point like
+   the street-sign post used to (usePoleFit places the whole thing), and the
+   sheet's fringe of tear-off tabs carries the links, one tab already gone. */
+.flyer {
   --ink: #1b1511;
-  --steel: #a9b0aa;
-  --steel-mid: #8a918d;
-  --steel-shade: #6f7774;
-  --green: #2f6b47;
-  --enamel: #ece4cc;
+  --paper: #eeeadf;
+  --paper-sh: #d5d0c2;
+  --toner: #2a2521;
+  --pole: #7a5a3e;
+  --pole-lit: #9a7754;
+  --pole-sh: #4f3a29;
+  --tape: rgba(233, 222, 176, 0.78);
   --k: 1;
   --post: 84px;
   --dx: 0px;
@@ -567,240 +573,294 @@
   transform: translate(-50%, calc(-100% + var(--drop)));
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   isolation: isolate;
-  width: max-content;
+  width: calc(var(--k) * 124px);
+  padding-top: calc(var(--k) * 18px);
   padding-bottom: calc(var(--post) + var(--lift));
   pointer-events: none;
 }
 
-.streetSign::after {
+/* the pole's contact shadow on the sidewalk */
+.flyer::after {
   content: '';
   position: absolute;
   z-index: -2;
   left: 50%;
   bottom: calc(var(--k) * -4px);
-  width: calc(var(--k) * 40px);
+  width: calc(var(--k) * 46px);
   height: calc(var(--k) * 9px);
   transform: translateX(-62%);
   border-radius: 50%;
-  background: rgba(27, 21, 17, 0.34);
+  background: rgba(27, 21, 17, 0.38);
 }
 
-/* the galvanised post's cap */
-.finialBall {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: calc(var(--k) * 16px);
-  height: calc(var(--k) * 14px);
-  margin-bottom: calc(var(--k) * 4px);
-  border: 3px solid var(--ink);
-  border-radius: 50% 50% 3px 3px / 70% 70% 3px 3px;
-  background: linear-gradient(
-    90deg,
-    var(--steel-shade) 0 38%,
-    var(--steel) 38% 64%,
-    var(--steel-mid) 64%
-  );
-}
-
-.pole {
+/* a creosoted wooden pole: lit stripe, hard shadow side, a few grain
+   scratches and old staple scars, inked edges; its top runs out of the
+   picture above the flyer like the scene's poles */
+.flyerPole {
   position: absolute;
   z-index: -1;
   left: 50%;
-  top: calc(var(--k) * 12px);
+  top: 0;
   bottom: 0;
-  width: calc(var(--k) * 11px);
-  transform: translateX(-50%) rotate(0.6deg);
+  width: calc(var(--k) * 17px);
+  transform: translateX(-50%) rotate(-0.8deg);
   transform-origin: 50% 100%;
-  background: linear-gradient(
-    90deg,
-    var(--steel-shade) 0 38%,
-    var(--steel) 38% 62%,
-    var(--steel-mid) 62%
-  );
+  background:
+    repeating-linear-gradient(
+        180deg,
+        transparent 0 calc(var(--k) * 23px),
+        rgba(27, 21, 17, 0.5) calc(var(--k) * 23px) calc(var(--k) * 24.5px),
+        transparent calc(var(--k) * 24.5px) calc(var(--k) * 41px)
+      )
+      60% 0 / 30% 100% no-repeat,
+    linear-gradient(
+      90deg,
+      var(--pole-sh) 0 30%,
+      var(--pole) 30% 58%,
+      var(--pole-lit) 58% 74%,
+      var(--pole) 74%
+    );
   border: 3px solid var(--ink);
+  border-top: 0;
   border-bottom: 0;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    #000 calc(var(--k) * 16px)
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0,
+    #000 calc(var(--k) * 16px)
+  );
 }
 
-/* the little base plate the pole is bolted to */
-.pole::after {
-  content: '';
+/* the sheet: slightly crumpled photocopy paper (a couple of crease facets
+   and a toner smudge, all plain gradients), inked edge, hard shadow */
+.flyerSheet {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--k) * 8px) calc(var(--k) * 6px) calc(var(--k) * 4px);
+  background: linear-gradient(
+      112deg,
+      transparent 0 41%,
+      rgba(90, 80, 60, 0.13) 41% 42%,
+      transparent 42%
+    ),
+    linear-gradient(200deg, transparent 0 63%, rgba(90, 80, 60, 0.1) 63% 100%),
+    radial-gradient(
+      ellipse at 88% 18%,
+      rgba(42, 37, 33, 0.16) 0 8%,
+      transparent 9%
+    ),
+    var(--paper);
+  border: 2.5px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 3px 5px 0 0;
+  box-shadow: -5px 5px 0 rgba(27, 21, 17, 0.4);
+  color: var(--toner);
+  transform: translateX(var(--dx)) rotate(-1.6deg);
+  transform-origin: 50% 0;
+}
+
+.flyerHead {
+  margin: 0;
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: calc(var(--k) * 18px);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.flyerDoodle {
+  display: block;
+  flex: none;
+  width: calc(var(--k) * 29px);
+  height: calc(var(--k) * 22px);
+  margin-right: calc(var(--k) * 3px);
+  transform: rotate(-9deg);
+}
+
+.flyerSub {
+  margin: 0;
+  font-family: 'Courier Prime', var(--font-mono);
+  font-weight: 700;
+  width: 100%;
+  margin-top: calc(var(--k) * 3px);
+  font-size: calc(var(--k) * 10px);
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--toner);
+}
+
+/* a strip of masking tape over the top edge, onto the pole */
+.tape {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: calc(var(--k) * 24px);
-  height: calc(var(--k) * 7px);
-  transform: translateX(-50%);
-  background: var(--steel-shade);
-  border: 3px solid var(--ink);
-  border-bottom: 0;
-  border-radius: 3px 3px 0 0;
+  top: calc(var(--k) * -9px);
+  width: calc(var(--k) * 44px);
+  height: calc(var(--k) * 15px);
+  transform: translateX(-46%) rotate(4deg);
+  background: var(--tape);
+  border-left: 1.5px dashed rgba(27, 21, 17, 0.35);
+  border-right: 1.5px dashed rgba(27, 21, 17, 0.35);
+  box-shadow: 0 1px 0 rgba(27, 21, 17, 0.18);
 }
 
-.streetSign ul {
-  position: relative;
-  z-index: 0;
+/* two staples: one up in the left corner, one lower right */
+.staples::before,
+.staples::after {
+  content: '';
+  position: absolute;
+  width: calc(var(--k) * 11px);
+  height: calc(var(--k) * 4px);
+  box-sizing: border-box;
+  border: 1.8px solid var(--ink);
+  border-bottom: 0;
+  background: #c9ced0;
+}
+
+.staples::before {
+  left: calc(var(--k) * 8px);
+  top: calc(var(--k) * 5px);
+  transform: rotate(-8deg);
+}
+
+.staples::after {
+  right: calc(var(--k) * 7px);
+  bottom: calc(var(--k) * 5px);
+  transform: rotate(6deg);
+}
+
+/* the fringe: vertical hand-lettered tabs, cut apart, hanging off the sheet */
+.tabs {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  /* roomy enough that the blades' stretched tap targets (below) never meet,
-     even where their opposite tilts bring the ends closer */
-  gap: max(calc(var(--k) * 12px), 22px);
-  transform: translateX(var(--dx));
+  align-items: flex-start;
+  transform: translateX(calc(var(--dx) - var(--k) * 1.1px)) rotate(-1.6deg);
+  transform-origin: 50% 0;
 }
 
-.streetSign li {
+.tab,
+.torn {
   position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
 }
 
-/* bracket clamping each blade to the pole */
-.streetSign li::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  left: 50%;
-  top: calc(var(--k) * -6px);
-  bottom: calc(var(--k) * -6px);
-  width: calc(var(--k) * 19px);
-  transform: translateX(-50%);
-  background: linear-gradient(
-    90deg,
-    var(--steel-shade) 0 35%,
-    var(--steel) 35%
-  );
-  border: 2.5px solid var(--ink);
-  border-radius: 2px;
-}
-
-/* Weathered enamel blades: green with a cream inner border, two rust spots
-   out by the edges (never under the letters), a darker lower half where the
-   blade's slightly bent, and a hard ink shadow down-left. */
-.blade a,
-.bladeAlt a {
+.tab a {
   position: relative;
-  display: block;
-  padding: calc(var(--k) * 6px) calc(var(--k) * 14px) calc(var(--k) * 5px);
-  background: radial-gradient(
-      circle at 5px 28%,
-      rgba(140, 92, 40, 0.75) 0 2.2px,
-      transparent 3px
-    ),
-    radial-gradient(
-      circle at calc(100% - 6px) 74%,
-      rgba(140, 92, 40, 0.7) 0 2.6px,
-      transparent 3.4px
-    ),
-    linear-gradient(176deg, transparent 0 58%, rgba(20, 30, 22, 0.16) 58% 100%),
-    var(--green);
-  color: #f6f1e2;
-  border: 3px solid var(--ink);
-  border-radius: 4px;
-  box-shadow:
-    inset 0 0 0 2.5px var(--green),
-    inset 0 0 0 4.5px var(--enamel),
-    -5px 5px 0 rgba(27, 21, 17, 0.45);
-  font-family: 'Overpass', 'Arial Narrow', sans-serif;
-  font-weight: 800;
-  font-size: calc(var(--k) * 18.5px);
-  line-height: 1.2;
-  letter-spacing: 0.01em;
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: calc(var(--k) * 5px) 0 calc(var(--k) * 6px);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-top: 1.5px dashed rgba(27, 21, 17, 0.55);
+  border-radius: 0 0 2px 3px;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.32);
+  color: var(--ink);
   text-decoration: none;
-  white-space: nowrap;
   pointer-events: auto;
+  transform: rotate(var(--tilt, 0deg));
   transform-origin: 50% 0;
-  transition:
-    transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1),
-    box-shadow 0.24s ease,
-    background-color 0.15s;
+  transition: transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* stretch the tap target to 48px+ without making the blade chunky */
-.blade a::after,
-.bladeAlt a::after {
+/* neighbouring tabs share a cut, so draw only one ink line between them */
+.tab + .tab a {
+  border-left-width: 0;
+}
+
+.tabText {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: max(12px, calc(var(--k) * 12.5px));
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* the torn-off tab: a ragged stub of paper left on the sheet */
+.torn::before {
   content: '';
   position: absolute;
-  inset: min(-3px, calc(50% - 24px)) -6px;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--k) * 7px);
+  background: var(--paper);
+  border-left: 2px solid var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 55%,
+    86% 100%,
+    70% 40%,
+    52% 90%,
+    36% 35%,
+    18% 85%,
+    0 50%
+  );
 }
 
-/* an acid-green smiley sticker slapped on the first blade's corner */
-.blade:first-child a::before {
-  content: '';
-  position: absolute;
-  right: calc(var(--k) * -9px);
-  top: calc(var(--k) * -11px);
-  width: calc(var(--k) * 22px);
-  height: calc(var(--k) * 22px);
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: #c5d43a
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='6.8' cy='7.6' r='1.6' fill='%231b1511'/%3E%3Ccircle cx='13.2' cy='7.6' r='1.6' fill='%231b1511'/%3E%3Cpath d='M5 11.2Q10 17 15 11.2' fill='none' stroke='%231b1511' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E")
-    center / 100% no-repeat;
-  border: 2px solid var(--ink);
-  transform: rotate(14deg);
+.tab a:hover,
+.tab a:focus-visible {
+  background: #fbf8ef;
+  transform: rotate(calc(var(--tilt, 0deg) - 7deg)) translateY(-1px);
+  animation: ov-flutter 0.9s ease-in-out infinite alternate;
 }
 
-.bladeSuffix {
-  position: relative;
-  margin-left: 0.1em;
-  font-size: 0.62em;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+@keyframes ov-flutter {
+  from {
+    transform: rotate(calc(var(--tilt, 0deg) - 7deg));
+  }
+  to {
+    transform: rotate(calc(var(--tilt, 0deg) + 5deg));
+  }
 }
 
-.blade a {
-  transform: rotate(-4deg) skewY(-1.5deg);
+[data-paused] .tab a:hover,
+[data-paused] .tab a:focus-visible,
+[data-card-open] .tab a:hover,
+[data-card-open] .tab a:focus-visible {
+  animation: none;
 }
 
-.bladeAlt a {
-  transform: rotate(2.5deg);
-}
-
-.blade a:hover,
-.bladeAlt a:hover,
-.blade a:focus-visible,
-.bladeAlt a:focus-visible {
-  --green: #367a51;
-  background-color: var(--green);
-  transform: rotate(0deg) scale(1.07);
-  box-shadow:
-    inset 0 0 0 2.5px var(--green),
-    inset 0 0 0 4.5px var(--enamel),
-    -7px 7px 0 rgba(27, 21, 17, 0.45);
-}
-
-.blade a:active,
-.bladeAlt a:active {
-  transform: translateY(2px) scale(0.97);
-  box-shadow:
-    inset 0 0 0 2.5px var(--green),
-    inset 0 0 0 4.5px var(--enamel),
-    -1px 1px 0 rgba(27, 21, 17, 0.45);
+.tab a:active {
+  transform: translateY(3px);
   transition-duration: 0.06s;
 }
 
-.blade a:focus,
-.bladeAlt a:focus {
+.tab a:focus {
   outline: none;
 }
 
-.blade a:focus-visible,
-.bladeAlt a:focus-visible {
+.tab a:focus-visible {
+  z-index: 1;
   outline: 3px solid #fff;
-  outline-offset: 3px;
-  box-shadow:
-    inset 0 0 0 2.5px var(--green),
-    inset 0 0 0 4.5px var(--enamel),
-    -7px 7px 0 rgba(27, 21, 17, 0.45),
-    0 0 0 9px var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--ink);
+}
+
+.tab a[aria-hidden='true'] {
+  cursor: pointer;
 }
 
 /* ----------------------------------------------------------------- mailbox */
@@ -867,7 +927,7 @@
   pointer-events: none;
 }
 
-.mailbox svg {
+.mailbox > svg {
   display: block;
   width: 100%;
   height: auto;
@@ -904,7 +964,7 @@
   transform: translateY(-30px) rotate(-8deg);
 }
 
-.mailbox:active svg {
+.mailbox:active > svg {
   transform: translateY(2px) scale(0.97);
 }
 
@@ -918,65 +978,91 @@
   border-radius: 3px;
 }
 
-.mailbox:focus-visible svg {
+.mailbox:focus-visible > svg {
   border-radius: 14px;
   outline: 3px solid #fff;
   outline-offset: 3px;
   box-shadow: 0 0 0 9px var(--ink);
 }
 
-/* "Say hi" speech bubble, off to the lawn side of the box (away from the
-   road and the yard signs): a scrap of cream paper with an inked edge */
+/* "Say hi!" speech bubble, out on the lawn side of the box (away from the
+   road and the yard signs) and clear of the raised flag: a hand-inked scrap
+   of cream paper with a heavier brush edge on its shadow side, marker
+   lettering, a small envelope, and a tail that points at the box. */
 .mailLabel {
+  --paper: #fbf3df;
   position: absolute;
-  right: calc(100% + var(--k) * 4px);
-  top: 14%;
-  padding: 3px 10px 3px;
-  background: #fbf3df;
-  border: 2.5px solid var(--ink);
-  border-radius: 10px 12px 9px 11px;
-  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.45);
-  font-family: 'Courier Prime', var(--font-mono);
-  font-weight: 700;
-  font-size: calc(var(--k) * 15px);
-  line-height: 1.25;
+  right: calc(100% + var(--k) * 12px);
+  top: 2%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.28em 0.6em 0.32em 0.55em;
+  background: var(--paper);
+  border-style: solid;
+  border-color: var(--ink);
+  border-width: 2px 2.5px 3.5px 3px;
+  border-radius: 46% 40% 44% 38% / 58% 52% 62% 50%;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.42);
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-weight: 400;
+  font-size: max(13px, calc(var(--k) * 16px));
+  line-height: 1.1;
   color: var(--ink);
   white-space: nowrap;
   opacity: 0;
-  transform: translateX(8px) scale(0.9);
-  transform-origin: 100% 50%;
+  transform: translateX(8px) rotate(-3deg) scale(0.9);
+  transform-origin: 100% 80%;
   transition:
     opacity 0.15s,
     transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
   pointer-events: none;
 }
 
-/* little speech-bubble tail pointing at the mailbox */
+.mailLabel .envelope {
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0;
+}
+
+/* the tail: an inked wedge from the bubble's lower right toward the box,
+   with a paper wedge inside it hiding the join */
+.mailLabel::before,
 .mailLabel::after {
   content: '';
   position: absolute;
-  left: 100%;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  margin: -5px 0 0 -4px;
-  background: #fbf3df;
-  border-right: 2.5px solid var(--ink);
-  border-top: 2.5px solid var(--ink);
-  transform: rotate(45deg);
+  top: 58%;
+  pointer-events: none;
+}
+
+.mailLabel::before {
+  left: calc(100% - 7px);
+  width: calc(var(--k) * 17px + 6px);
+  height: calc(var(--k) * 15px + 6px);
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 72%, 0 62%);
+}
+
+.mailLabel::after {
+  left: calc(100% - 9px);
+  width: calc(var(--k) * 17px);
+  height: calc(var(--k) * 15px);
+  margin-top: 3px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 92% 62%, 0 46%);
 }
 
 .mailbox:hover .mailLabel,
 .mailbox:focus-visible .mailLabel {
   opacity: 1;
-  transform: none;
+  transform: rotate(-3deg);
 }
 
 /* touch screens can't hover, so the bubble is always out */
 @media (hover: none) {
   .mailLabel {
     opacity: 1;
-    transform: none;
+    transform: rotate(-3deg);
   }
 }
 
@@ -986,13 +1072,123 @@
   .flag,
   .letter,
   .mailLabel,
-  .blade a,
-  .bladeAlt a {
+  .tab a {
     transition: none;
+  }
+
+  .tab a:hover,
+  .tab a:focus-visible {
+    animation: none;
   }
 
   .sign.nudge .signBoard,
   .board.nudge {
     animation: none;
   }
+}
+
+/* phones: a stubbier flyer, so it can sit over Mike's head and still stay
+   under the intro and the sun / moon button */
+@media (max-width: 480px) {
+  .flyerSheet {
+    padding-top: calc(var(--k) * 6px);
+    padding-bottom: calc(var(--k) * 3px);
+  }
+
+  .flyerSub {
+    display: none;
+  }
+
+  .flyerHead {
+    font-size: calc(var(--k) * 16.5px);
+  }
+
+  .flyerDoodle {
+    width: calc(var(--k) * 24px);
+    height: calc(var(--k) * 18px);
+  }
+
+  .tab a {
+    padding: calc(var(--k) * 3px) 0 calc(var(--k) * 4px);
+  }
+}
+
+/* ------------------------------------------------------------------- night */
+
+/* After dark (html[data-night], see night.js) the HTML props go moonlit:
+   plain colour overrides, no filters on anything big. Surfaces turn a bit
+   cooler and darker, the paper stays light enough that ink text keeps well
+   over AA contrast, and the warm accents (tape, the cap, the flag) stay
+   warm. The intro cloud (CloudPanel.js) and the cards (SectionCard.js) use
+   the n* hooks below on their SVG paths. */
+
+/* the intro cloud: moonlit grey-blue cream with a cool violet shade */
+:global(html[data-night]) .nCloud {
+  fill: #e1e0e8;
+}
+
+:global(html[data-night]) .nCloudShade {
+  fill: #7f80a8;
+}
+
+/* the cards: cooler paper, the mustard band in lamplight */
+:global(html[data-night]) .nPaper {
+  fill: #ebe6d9;
+}
+
+:global(html[data-night]) .nBand {
+  fill: #c99434;
+}
+
+/* yard signs and the fingerpost: plywood in shadow, the cream paint field
+   moonlit (sign letters are made legible against day paint at 5.5:1, which
+   keeps them above 4.5:1 here) */
+:global(html[data-night]) .nPly {
+  fill: #98815f;
+}
+
+:global(html[data-night]) .nPlyGrain {
+  fill: #5e4a33;
+}
+
+:global(html[data-night]) .nPaint {
+  fill: #e0dbcc;
+}
+
+:global(html[data-night]) .boardFace {
+  background-color: #98815f;
+}
+
+:global(html[data-night]) .boardFace::before {
+  background-color: #e0dbcc;
+}
+
+:global(html[data-night]) .sign,
+:global(html[data-night]) .signpost {
+  --wood: #6f5640;
+  --wood-shade: #45362a;
+}
+
+/* the flyer: cool photocopy paper, a darker pole with a moonlit edge */
+:global(html[data-night]) .flyer {
+  --paper: #dcdcd8;
+  --paper-sh: #b9b9b6;
+  --pole: #5b4433;
+  --pole-lit: #8d8aa0;
+  --pole-sh: #33271e;
+  --tape: rgba(226, 205, 150, 0.82);
+}
+
+:global(html[data-night]) .tab a:hover,
+:global(html[data-night]) .tab a:focus-visible {
+  background: #ecebe6;
+}
+
+/* the mailbox: a small drawing, so a cheap tone-down is fine here */
+:global(html[data-night]) .mailbox > svg {
+  filter: brightness(0.8) saturate(0.85);
+}
+
+:global(html[data-night]) .mailLabel {
+  --paper: #e6e3da;
 }

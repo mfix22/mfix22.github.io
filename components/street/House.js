@@ -5,6 +5,7 @@ import {
   area,
   brush,
   circle,
+  circlePts,
   clamp,
   densify,
   edge,
@@ -29,6 +30,11 @@ import {
   INK,
   LEAF,
   LEAF_SHADE,
+  NIGHT_HT,
+  NIGHT_SPILL,
+  NIGHT_TV,
+  NIGHT_WARM,
+  NIGHT_WARM_HOT,
   RUST,
   SIGNAL,
   SLATE,
@@ -69,7 +75,30 @@ export const HOUSE_CSS = `
 .hs-on .hs-glass{fill:#f6c15a}
 .hs-on .hs-glare{fill:#fff0c2}
 @media (prefers-reduced-motion:reduce){.hs-on{animation:none}.hs-glass,.hs-glare{transition:none}}
+html[data-night] .hs-warm{fill:${NIGHT_WARM}}
+html[data-night] .hs-tv{fill:${NIGHT_TV}}
+html[data-night] .hs-glow{fill:${NIGHT_WARM_HOT};opacity:.45}
+html[data-night] .hs-bulb{fill:#fff4c8}
+html[data-night] .hs-on .hs-glass{fill:#ffd36a}
+html[data-night] .hs-on .hs-warm{fill:#ffe7a3}
+html[data-night] .hs-on .hs-glare{fill:#fff6d8;opacity:.6}
+html[data-night] .hs-on .hs-spill{opacity:.34}
 `
+
+// At night (night.js) a few windows stay dark, most glow with lamplight
+// (warm glass, a hot slab where the day's sky glare was, and light spilling
+// round the frame onto the wall and sill as a flat wash plus a halftone
+// screen), one window down the street has the TV on, every porch light burns
+// with a pool of light on the lawn in front of the door, and a hovered house
+// lights up every window. The day drawing is untouched: the lit glass is
+// simply batched apart from the dark (same day colour), and the spill is
+// night-only (class `nt`, see Sky.js).
+const TV_HOUSE = 'R0'
+const TV_WIN = 1
+
+// Wind a polygon counter-clockwise, so overlapping light shapes in one path
+// merge instead of cancelling.
+const ccw = (pts) => (area(pts) < 0 ? pts.slice().reverse() : pts)
 
 const OV = 0.45 // roof overhang
 const T = 0.3 // roof thickness
@@ -426,7 +455,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
   // ------------------------------------------------------------ batches
   const B = {}
   const add = (k, d) => {
-    if (d) B[k] = (B[k] || '') + d
+    if (k && d) B[k] = (B[k] || '') + d
   }
   const seg = (a, b) =>
     'M' + n1(a[0]) + ',' + n1(a[1]) + 'L' + n1(b[0]) + ',' + n1(b[1])
@@ -539,6 +568,19 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
   const bay = variant === 3 ? bayOf(F) : null
   const kinds = ['curtain', 'blind', 'ac', 'plain']
   const pick = (i) => kinds[(seed + detail + i) % kinds.length]
+  // which windows are lit at night (see TV_HOUSE above): one roll per
+  // window in drawing order; somebody's home in most houses, and then the
+  // first window is always lit
+  const nr = rng(seed * 41 + 7)
+  const home = nr() > 0.12
+  let wi = 0
+  const nightWin = () => {
+    const i = wi++
+    const roll = nr()
+    if (house.id === TV_HOUSE && i === TV_WIN) return 'tv'
+    return home && (i === 0 || roll < 0.6) ? 'warm' : 'dark'
+  }
+  const glassKey = { dark: 'glass', warm: 'glassW', tv: 'glassTv' }
   const gWins = []
   if (lod >= 1) {
     if (two) {
@@ -831,13 +873,18 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
       }
     }
     add('trimG', poly(frame))
-    add('glass', poly(glass))
+    const lightK = nightWin()
+    add(glassKey[lightK], poly(glass))
+    if (lightK === 'warm') {
+      add('nDots', poly(ccw(rect(u0 - 0.42, u1 + 0.42, y0 - 0.8, y1 + 0.3))))
+      add('nFlat', poly(ccw(rect(u0 - 0.2, u1 + 0.2, y0 - 0.45, y1 + 0.14))))
+    }
     if (lod >= 2) {
       const uL = side > 0 ? u0 : u1 // screen-left edge in gable coords
       const dir = side > 0 ? 1 : -1
       // a slab of sky glare and the recess shadow (top + left inside edges)
       add(
-        'glassLit',
+        lightK === 'dark' ? 'glassLit' : lightK === 'warm' ? 'glassLitW' : '',
         poly([
           Q(uL + dir * w * 0.45, y1),
           Q(uL + dir * w * 0.75, y1),
@@ -1124,7 +1171,14 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
     ]
     const glass = [Sw(y0, za), Sw(y0, zb2), Sw(y1, zb2), Sw(y1, za)]
     add(lit ? 'trimG' : 'trimS', poly(frame))
-    add('glass', poly(glass))
+    const lightK = nightWin()
+    add(glassKey[lightK], poly(glass))
+    if (lightK === 'warm') {
+      const spill = (a, b, c0, d) =>
+        poly(ccw([Sw(a, c0), Sw(a, d), Sw(b, d), Sw(b, c0)]))
+      add('nDots', spill(y0 - 0.75, y1 + 0.3, za - 0.42, zb2 + 0.42))
+      add('nFlat', spill(y0 - 0.42, y1 + 0.14, za - 0.2, zb2 + 0.2))
+    }
     if (lod >= 2) {
       // deep recess: the wall's thickness shows on the near jamb
       add(
@@ -1146,7 +1200,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
         ]),
       )
       add(
-        'glassLit',
+        lightK === 'dark' ? 'glassLit' : lightK === 'warm' ? 'glassLitW' : '',
         poly([
           Sw(y1 - 0.1, za + (zb2 - za) * 0.5),
           Sw(y1 - 0.1, za + (zb2 - za) * 0.7),
@@ -1261,7 +1315,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
         Sw(1.95, d1 - 0.22),
         Sw(1.95, d0 + 0.22),
       ]
-      add('glass', poly(pane))
+      add(home ? 'glassW' : 'glass', poly(pane))
       add(
         'ink',
         thin(pane, { w: fine, seed: S0 + 52 }) +
@@ -1512,7 +1566,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
     const w0 = yb + 0.16
     const w1 = yt - 0.1
     const glass = [D(0, w0, g0), D(0, w0, g1), D(0, w1, g1), D(0, w1, g0)]
-    add('dormG', poly(glass))
+    add(nightWin() === 'dark' ? 'dormG' : 'dormGW', poly(glass))
     // recess (top and near jamb) in spot black
     add(
       'soffit',
@@ -1877,7 +1931,26 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
     // porch light
     const [lx, ly] = Sw(dt - 0.2, d0 - 0.5, 0.05)
     const lr = Math.max(1, layout.pxPerUnit(d0) * 0.11)
-    add('lamp', circle(lx, ly, lr))
+    add('bulb', circle(lx, ly, lr))
+    // at night: its glow on the wall, and a pool on the lawn by the door
+    add('nDots', poly(ccw(circlePts(lx, ly, lr * 5.5, 18))))
+    add('nFlat', poly(ccw(circlePts(lx, ly, lr * 2.8, 14))))
+    const pool = (R) => {
+      const pts = []
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2
+        pts.push(
+          layout.project(
+            xi - side * (0.9 + Math.cos(a) * R),
+            0,
+            d0 - 0.5 + Math.sin(a) * R * 1.3,
+          ),
+        )
+      }
+      return poly(ccw(pts))
+    }
+    add('nDots', pool(1.5))
+    add('nFlat', pool(0.95))
     add(
       'frontInk',
       brush(
@@ -1931,10 +2004,27 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
       {k('bayF', { fill: wallG })}
       {k('shut', { fill: c(shadowOf(sch.door, 0.12)) })}
       {k('rust', { fill: '#8a4a2a', opacity: 0.7 })}
+      {k('nDots', {
+        className: 'nt',
+        fill: `url(#${NIGHT_HT.glow})`,
+        opacity: 0.7,
+      })}
+      {k('nFlat', {
+        className: 'nt hs-spill',
+        opacity: 0.2,
+        style: { fill: NIGHT_SPILL },
+      })}
       {k('trimS', { fill: trimS })}
       {k('trimG', { fill: trim })}
       {k('glass', { className: 'hs-glass', fill: glassC })}
+      {k('glassW', { className: 'hs-glass hs-warm', fill: glassC })}
+      {k('glassTv', { className: 'hs-glass hs-tv', fill: glassC })}
       {k('glassLit', { className: 'hs-glare', fill: glareC, opacity: 0.8 })}
+      {k('glassLitW', {
+        className: 'hs-glare hs-glow',
+        fill: glareC,
+        opacity: 0.8,
+      })}
       {k('curtain', { fill: c(RUST) })}
       {k('blind', { fill: c('#e8dcb8') })}
       {k('acBox', { fill: c('#c9c3b0') })}
@@ -1956,6 +2046,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
       {k('dormS', { fill: wallG })}
       {k('dormF', { fill: wallS })}
       {k('dormG', { className: 'hs-glass', fill: glassC })}
+      {k('dormGW', { className: 'hs-glass hs-warm', fill: glassC })}
       {k('dormR', { fill: roofC })}
       {k('soffit', inkP)}
       {k('barge', { fill: trim })}
@@ -1969,6 +2060,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
         fill: wood ? roofC : c(mix(canopyC, '#2c2d3f', 0.25)),
       })}
       {k('lamp', { fill: '#f3d98a' })}
+      {k('bulb', { className: 'hs-bulb', fill: '#f3d98a' })}
       {k('frontInk', inkP)}
       {showNum && (
         <text

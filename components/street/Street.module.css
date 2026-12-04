@@ -992,3 +992,120 @@
     transition: none;
   }
 }
+
+/* ------------------------------------------------------- sun / moon button */
+
+/* A real button laid exactly over the drawn sun (by night the moon), so the
+   picture stays aria-hidden. Hover draws a dashed ink ring that slowly turns
+   round the disc; keyboard focus a solid ink-and-cream ring that reads on
+   the day sky and the night sky alike. */
+.sunButton {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sunButton::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 3px dashed var(--ink);
+  box-shadow:
+    0 0 0 2px rgba(251, 243, 223, 0.7),
+    inset 0 0 0 2px rgba(251, 243, 223, 0.7);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+@media (hover: hover) {
+  .sunButton:hover::before {
+    opacity: 1;
+    animation: sunRing 9s linear infinite;
+  }
+}
+
+.sunButton:focus {
+  outline: none;
+}
+
+.sunButton:focus-visible::before {
+  opacity: 1;
+  border-style: solid;
+  animation: none;
+}
+
+@keyframes sunRing {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+:global(html[data-night]) .sunButton::before {
+  border-color: var(--paper);
+  box-shadow:
+    0 0 0 2px rgba(27, 21, 17, 0.75),
+    inset 0 0 0 2px rgba(27, 21, 17, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sunButton::before {
+    transition: none;
+  }
+
+  .sunButton:hover::before {
+    animation: none;
+  }
+}
+
+.street[data-paused] .sunButton::before,
+.street[data-card-open] .sunButton::before {
+  animation-play-state: paused;
+}
+
+/* ------------------------------------------------------------------ night */
+
+/* The placeholder sketch at night (html[data-night] is set before the first
+   paint by pages/_document.js), so a night visitor never sees a day flash. */
+:global(html[data-night]) .street {
+  background: linear-gradient(
+    #0c1131 0,
+    #272c62 calc(var(--hz) * 0.55),
+    #3f6077 var(--hz),
+    #2e3a3a var(--hz),
+    #2e3a3a 100%
+  );
+}
+
+:global(html[data-night]) .street::before {
+  background: #4b5574;
+}
+
+:global(html[data-night]) .street::after {
+  background: #262b40;
+}
+
+:global(html[data-night]) .grain {
+  opacity: 0.35;
+}
+
+/* Night: the title and footer pill go moonlit (cooler, a touch darker paper)
+   so they don't glow like stickers on the navy scene; teal "Fix" stays. */
+:global(html[data-night]) .title {
+  --title-cream: #e9e3d2;
+}
+
+:global(html[data-night]) .footer {
+  --paper: #dcdcd8;
+  box-shadow:
+    inset 1px 1px 0 rgba(196, 214, 240, 0.7),
+    -3px 3px 0 rgba(8, 10, 28, 0.6);
+}

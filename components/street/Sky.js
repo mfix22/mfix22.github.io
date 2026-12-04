@@ -10,6 +10,7 @@ import { HOUSE_CSS, roofOutline } from './House'
 import {
   LIGHT,
   brush,
+  circle,
   halftone,
   hatch,
   n1,
@@ -28,6 +29,14 @@ import {
   HILLS,
   HT,
   INK,
+  NIGHT_GLOW,
+  NIGHT_HALFTONES,
+  NIGHT_HT,
+  NIGHT_MOON,
+  NIGHT_MOON_DARK,
+  NIGHT_MOON_RIM,
+  NIGHT_SKY,
+  NIGHT_STAR,
   RIDGE_PROPS,
   SKY_BOTTOM,
   SKY_MID,
@@ -71,13 +80,41 @@ const smooth = (a, b, v) => {
 // to redraw all of it every frame. (Mike, the birds and the cat still move;
 // they are drawn last, so nothing sits on top of them.)
 //
-// The scene's one <style>: the houses' and trees' rules (Sky renders exactly
-// once per scene, as its first child).
-const SCENE_CSS = HOUSE_CSS + TREE_CSS
+// At night (html[data-night], see night.js) the sun gives way to the moon in
+// the same spot, stars come out, the upper haze bands go and the lowest one
+// turns into the town's warm glow over the horizon, the far radio mast shows
+// its red light, ground shadows soften to moonlight, the night-only lights
+// appear (`.nt`: drawn in place by each component, hidden by day) and the
+// day / night switch crossfades as a view transition (night.js useNight).
+const N = 'html[data-night]'
+const SKY_CSS = `
+.nt{display:none}
+${N} .nt{display:inline}
+${N} .sky-sun,${N} .sky-haze1,${N} .sky-haze2{display:none}
+${N} .sky-haze3{opacity:.42}
+${N} .${HT.amber3}{fill:${NIGHT_GLOW}}
+${NIGHT_SKY.map(([, c], i) => `${N} .sky-s${i}{stop-color:${c}}`).join('\n')}
+${N} .st-cast{opacity:.34}
+::view-transition-group(root){animation-duration:.45s}
+`
+
+// The scene's one <style>: the sky's rules and the houses' and trees' (Sky
+// renders exactly once per scene, as its first child).
+const SCENE_CSS = SKY_CSS + HOUSE_CSS + TREE_CSS
 
 // ------------------------------------------------------------------- defs
 
 /** The shared halftone screens (palette.HALFTONES) and the sky gradient. */
+// The sky gradient's day colours at the night gradient's offsets
+// (palette.NIGHT_SKY), straight off the day ramp (SKY_TOP at 0, SKY_MID at
+// 0.55, SKY_BOTTOM at 1), so the extra stops don't change the day sky.
+const dayStop = (o) =>
+  o <= 0.55
+    ? mix(SKY_TOP, SKY_MID, o / 0.55)
+    : mix(SKY_MID, SKY_BOTTOM, (o - 0.55) / 0.45)
+
+/** The shared halftone screens (palette.HALFTONES, plus the night ones whose
+ * dots keep their own colours) and the sky gradient. */
 function HalftoneDefs() {
   return (
     <defs>
@@ -85,14 +122,28 @@ function HalftoneDefs() {
         const { pattern, dot } = halftone(spec)
         return (
           <pattern key={spec.id} {...pattern}>
-            <circle {...dot} />
+            <circle className={spec.id} {...dot} />
+          </pattern>
+        )
+      })}
+      {NIGHT_HALFTONES.map((spec) => {
+        const { pattern, dot } = halftone(spec)
+        const { fill, ...rest } = dot
+        return (
+          <pattern key={spec.id} {...pattern}>
+            <circle {...rest} style={{ fill }} />
           </pattern>
         )
       })}
       <linearGradient id="st-sky" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor={SKY_TOP} />
-        <stop offset="0.55" stopColor={SKY_MID} />
-        <stop offset="1" stopColor={SKY_BOTTOM} />
+        {NIGHT_SKY.map(([o], i) => (
+          <stop
+            key={o}
+            className={`sky-s${i}`}
+            offset={o}
+            stopColor={dayStop(o)}
+          />
+        ))}
       </linearGradient>
     </defs>
   )
@@ -141,7 +192,7 @@ function Cumulus({ x, y, s, seed, uid }) {
   const oid = `${uid}-o`
   const cid = `${uid}-c`
   return (
-    <>
+    <g className="sky-cloud">
       <path id={oid} d={poly(shape)} fill={CLOUD_SHADE} />
       <clipPath id={cid}>
         <use href={`#${oid}`} />
@@ -186,7 +237,7 @@ function Cumulus({ x, y, s, seed, uid }) {
         }
         fill={INK}
       />
-    </>
+    </g>
   )
 }
 
@@ -202,7 +253,7 @@ function Cloudlet({ x, y, s, seed, near }) {
   const shape = cumulusOutline(L, y, { seed, rise: 40 * s })
   const pf = puffs(L, { light: LIGHT, w: 0.6 + 1.6 * s, seed, rays: 40 })
   return (
-    <g>
+    <g className="sky-cloud">
       <path d={poly(shape)} fill={near ? CLOUD_SHADE : FAR_SHADE} />
       <path d={pf.lit} fill={near ? CLOUD : FAR_LIT} />
       <path
@@ -392,7 +443,7 @@ function Sun({ x, y, r }) {
     -r * 0.58,
   )}Z`
   return (
-    <g transform={`translate(${n1(x)},${n1(y)})`}>
+    <g className="sky-sun" transform={`translate(${n1(x)},${n1(y)})`}>
       <circle r={n1(r * 2.6)} fill={`url(#${HT.sun1})`} opacity="0.55" />
       <circle r={n1(r * 1.85)} fill={`url(#${HT.sun2})`} opacity="0.7" />
       <circle
@@ -417,6 +468,166 @@ function Sun({ x, y, r }) {
       <path d={rays} fill={INK} opacity="0.92" />
     </g>
   )
+}
+
+// -------------------------------------------------------------------- night
+
+// Night-only drawing (class `nt`, hidden by day) brings its own colours as
+// inline styles, so the night grade (night.js nightSheet) leaves it alone.
+const own = (fill) => ({ style: { fill } })
+
+// The crescent of a disc of radius r round the origin with a second disc
+// (centre (ox, oy), radius ir) cut out of it, as a closed polygon: the outer
+// arc the long way round, then back along the cut.
+function crescent(r, ox, oy, ir, n = 56) {
+  const d = Math.hypot(ox, oy)
+  const phi = Math.atan2(oy, ox)
+  const beta = Math.acos(Math.min(1, (r * r - ir * ir + d * d) / (2 * d * r)))
+  const pts = []
+  for (let i = 0; i <= n; i++) {
+    const a = phi + beta + ((2 * Math.PI - 2 * beta) * i) / n
+    pts.push([Math.cos(a) * r, Math.sin(a) * r])
+  }
+  // back along the cut disc, the way that stays inside the outer one
+  const [ax, ay] = pts[n]
+  const [bx, by] = pts[0]
+  const a0 = Math.atan2(ay - oy, ax - ox)
+  let a1 = Math.atan2(by - oy, bx - ox)
+  const mid = (a0 + a1) / 2
+  if (Math.hypot(ox + Math.cos(mid) * ir, oy + Math.sin(mid) * ir) > r)
+    a1 += a1 > a0 ? -2 * Math.PI : 2 * Math.PI
+  const m = Math.round(n * 0.7)
+  for (let i = 1; i < m; i++) {
+    const a = a0 + ((a1 - a0) * i) / m
+    pts.push([ox + Math.cos(a) * ir, oy + Math.sin(a) * ir])
+  }
+  return pts
+}
+
+/** The moon, in the sun's spot: cool halftone halo rings, the faint unlit
+ * disc with a little hatching, and a big fat crescent with a warm band along
+ * its inner edge, a few craters and a broken, light-aware ink line. Drawn
+ * round its own origin. */
+function Moon({ x, y, r }) {
+  const k = r / 52
+  const ring = []
+  for (let i = 0; i < 64; i++) {
+    const a = (i / 64) * Math.PI * 2
+    ring.push([Math.cos(a) * r, Math.sin(a) * r])
+  }
+  const ox = -0.42 * r
+  const oy = -0.16 * r
+  const lit = crescent(r, ox, oy, 0.9 * r)
+  const core = crescent(r * 0.985, ox, oy, 1.04 * r)
+  const craters =
+    circle(r * 0.62, r * 0.42, r * 0.07) +
+    circle(r * 0.8, r * 0.02, r * 0.05) +
+    circle(r * 0.38, r * 0.72, r * 0.05)
+  return (
+    <g className="sky-moon nt" transform={`translate(${n1(x)},${n1(y)})`}>
+      <circle r={n1(r * 1.9)} fill={`url(#${NIGHT_HT.moon1})`} opacity="0.32" />
+      <circle r={n1(r * 1.45)} fill={`url(#${NIGHT_HT.moon2})`} opacity="0.4" />
+      <circle r={n1(r * 1.2)} opacity="0.4" {...own('#323d78')} />
+      <circle r={n1(r)} opacity="0.3" {...own(NIGHT_MOON_DARK)} />
+      <path
+        d={hatch(ring, { angle: 62, gap: 5.5 * k, seed: 12, jitter: 0.4 })}
+        fill="none"
+        strokeWidth={n1(1.1 * k)}
+        strokeLinecap="round"
+        opacity="0.12"
+        style={{ stroke: '#11132c' }}
+      />
+      <path d={poly(lit)} {...own(NIGHT_MOON_RIM)} />
+      <path d={poly(core)} {...own(NIGHT_MOON)} />
+      <path d={craters} opacity="0.7" {...own(NIGHT_MOON_RIM)} />
+      <path
+        d={
+          outline(lit, {
+            w: 4.6 * k,
+            light: LIGHT,
+            min: 0.3,
+            gap: 0.8,
+            seed: 9,
+            tipLen: 20 * k,
+          }) +
+          outline(ring, {
+            w: 1.1 * k,
+            light: LIGHT,
+            min: 0.5,
+            gap: 1.2,
+            seed: 10,
+          })
+        }
+        {...own('#0d0c18')}
+      />
+    </g>
+  )
+}
+
+// A clear night: tiny dots thinning out toward the horizon glow, with a few
+// four-point sparkles, kept out of the moon's halo, the hero cloud and the
+// intro (which would hide them anyway). One jittered dot per grid cell at
+// most, drawing the same random numbers for every cell, so the field stays
+// put when the intro or the cloud moves.
+function starField(layout, introBox, moon, hero) {
+  const { W, hy } = layout
+  const r = rng(61)
+  const cell = 30
+  const bottom = hy - 30
+  const lumps = cloudCircles(hero)
+  // the measured intro shifts by subpixels between loads (font timing), so
+  // cull against it snapped outward to an 8-unit grid: the same stars every
+  // load
+  const G = 8
+  const cull = introBox && {
+    left: Math.floor((introBox.left - 4) / G) * G,
+    right: Math.ceil((introBox.right + 4) / G) * G,
+    top: Math.floor((introBox.top - 4) / G) * G,
+    bottom: Math.ceil((introBox.bottom + 4) / G) * G,
+  }
+  let dots = ''
+  let sparks = ''
+  for (let gy = 0; gy < bottom; gy += cell) {
+    for (let gx = 0; gx < W; gx += cell) {
+      const x = gx + r() * cell
+      const y = gy + r() * cell
+      const roll = r()
+      const size = r()
+      const p = 0.62 - 0.52 * smooth(bottom * 0.35, bottom, y)
+      if (roll > p || y > bottom) continue
+      if (Math.hypot(x - moon.x, y - moon.y) < moon.r * 2.05) continue
+      if (
+        cull &&
+        x > cull.left &&
+        x < cull.right &&
+        y > cull.top &&
+        y < cull.bottom
+      )
+        continue
+      if (lumps.some((q) => Math.hypot(x - q.x, y - q.y) < q.r)) continue
+      if (size > 0.965) {
+        // a four-point sparkle
+        const L = 4.5 + (size - 0.965) * 160
+        const w = L * 0.2
+        sparks += poly([
+          [x, y - L],
+          [x + w, y - w],
+          [x + L * 0.8, y],
+          [x + w, y + w],
+          [x, y + L],
+          [x - w, y + w],
+          [x - L * 0.8, y],
+          [x - w, y - w],
+        ])
+      } else {
+        const d = 0.7 + size * size * 1.5
+        dots += `M${n1(x)},${n1(y - d)}l${n1(d)},${n1(d)} ${n1(-d)},${n1(
+          d,
+        )} ${n1(-d)},${n1(-d)}z`
+      }
+    }
+  }
+  return { dots, sparks }
 }
 
 // --------------------------------------------------------------- far ridge
@@ -474,6 +685,14 @@ function Ridge({ layout }) {
       <path d={d} fill={HILLS[0]} />
       <path d={d} fill={`url(#${HT.teal})`} opacity="0.6" />
       <path d={tower + mast} fill={RIDGE_PROPS} />
+      {/* the mast's red aviation light, at night */}
+      <circle
+        className="nt"
+        cx={n1(mx)}
+        cy={n1(my - 71 * s)}
+        r={n1(1.2 + 1.6 * s)}
+        {...own('#ff6b4f')}
+      />
       <path
         d={brush(top, {
           w: 1.7,
@@ -499,7 +718,7 @@ function Ridge({ layout }) {
 // with its flare at least 8 units off every roof. Until then it stays put.
 const FLARE = 1.72 // tip of the longest flare stroke, in sun radii
 
-function sunSpot(layout, introBox) {
+function sunStart(layout, introBox) {
   const { W, hy, t } = layout
   const k = smooth(0.22, 0.62, t)
   const p = clamp(t / 0.2, 0, 1)
@@ -523,13 +742,22 @@ function sunSpot(layout, introBox) {
   const gap = (cx, cy) => Math.min(...roofs.map((pts) => polyDist(cx, cy, pts)))
   let spot
   let perch = false
+  // the intro panel (plus a margin) is a hard obstacle: the whole disc and
+  // its flare (by night, the moon's halo) must stay clear of it, so the
+  // button over it is never half covered
+  const below = introBox.bottom + rays + 12
   if (W - introBox.right > rays * 0.6) {
-    // portrait tablets: there's sky beside the intro, so peek out from behind
-    // its lower-right corner (about 40% hidden)
-    spot = {
-      x: Math.min(introBox.right - r * 0.2, W - r * 1.15),
-      y: introBox.bottom - r * 0.15,
-    }
+    // portrait tablets: there's sky beside the intro; sit just under its
+    // lower-right corner when the band allows, else out to its right
+    const x = Math.min(introBox.right - r * 0.4, W - rays - 6)
+    if (gap(x, below) >= rays + 8) spot = { x, y: below, hard: true }
+    else if (W - introBox.right >= 2 * rays + 18)
+      spot = {
+        x: introBox.right + rays + 12,
+        y: Math.max(introBox.bottom - r, rays + 6),
+        hard: true,
+      }
+    else spot = { x, y: below, hard: true }
   } else if (band >= 2 * rays + 16) {
     perch = true
     // tall phones: a roomy band of sky under the intro; sit in it to the
@@ -553,9 +781,12 @@ function sunSpot(layout, introBox) {
     }
   }
   // keep the flare at least 8 units off every roof
-  while (gap(spot.x, spot.y) < rays + 8 && spot.y > introBox.bottom - r)
+  while (
+    gap(spot.x, spot.y) < rays + 8 &&
+    spot.y > (spot.hard ? below : introBox.bottom - r)
+  )
     spot.y -= 2
-  const tuck = { ...spot, r }
+  const tuck = { x: spot.x, y: spot.y, r }
   // blend back into the desktop composition just before it takes over
   const b = smooth(0.3, 0.5, k)
   return {
@@ -604,12 +835,40 @@ function polyDist(x, y, pts) {
   return inside ? 0 : best
 }
 
+// The sun's spot and the hero cloud for this layout and intro.
+function skyPlan(layout, introBox) {
+  const spot = sunStart(layout, introBox)
+  const clouds = cloudSlots(layout, introBox, spot)
+  let sun = perchSun(layout, introBox, clouds[0], spot)
+  if (spot.perch && spot.perch.b < 1) {
+    // phones: keep the whole disc (the button over it) clear of the hero's
+    // outline, sliding the cloud left (at most a quarter of the width)
+    const disc = { x: sun.x, y: sun.y, r: sun.r * 1.12 }
+    let hero = clouds[0]
+    for (let d = 0; d < layout.W * 0.25; d += 2) {
+      hero = { ...clouds[0], x: clouds[0].x - d }
+      if (!hitsDisc(cloudCircles(hero), disc)) break
+    }
+    clouds[0] = hero
+  }
+  return { sun, clouds }
+}
+
+/**
+ * Where the sun (by night, the moon) is drawn for this layout and measured
+ * intro, as { x, y, r } in viewBox units: Street.js lays the sun / moon
+ * button exactly over it.
+ */
+export function sunSpot(layout, introBox = null) {
+  const { x, y, r } = skyPlan(layout, introBox).sun
+  return { x, y, r }
+}
+
 export const Sky = memo(function Sky({ layout, introBox = null }) {
   const { W, hy } = layout
-  const spot = sunSpot(layout, introBox)
-  const clouds = cloudSlots(layout, introBox, spot)
-  const sun = perchSun(layout, introBox, clouds[0], spot)
+  const { sun, clouds } = skyPlan(layout, introBox)
   const far = farSlots(layout, introBox, clouds[0])
+  const stars = starField(layout, introBox, sun, clouds[0])
 
   return (
     <g className="sky">
@@ -622,12 +881,16 @@ export const Sky = memo(function Sky({ layout, introBox = null }) {
         height={n1(hy + 60)}
         fill="url(#st-sky)"
       />
+      {/* the night's stars, under the horizon glow */}
+      <path className="nt" d={stars.dots} {...own(NIGHT_STAR)} />
+      <path className="nt" d={stars.sparks} {...own(NIGHT_STAR)} />
       {/* printed haze: dot screens getting heavier toward the horizon */}
       <rect
         x="0"
         y={n1(hy - 230)}
         width={n1(W)}
         height="80"
+        className="sky-haze1"
         fill={`url(#${HT.amber1})`}
         opacity="0.5"
       />
@@ -636,6 +899,7 @@ export const Sky = memo(function Sky({ layout, introBox = null }) {
         y={n1(hy - 150)}
         width={n1(W)}
         height="80"
+        className="sky-haze2"
         fill={`url(#${HT.amber2})`}
         opacity="0.55"
       />
@@ -644,11 +908,13 @@ export const Sky = memo(function Sky({ layout, introBox = null }) {
         y={n1(hy - 70)}
         width={n1(W)}
         height="130"
+        className="sky-haze3"
         fill={`url(#${HT.amber3})`}
         opacity="0.55"
       />
 
       <Sun x={sun.x} y={sun.y} r={sun.r} />
+      <Moon x={sun.x} y={sun.y} r={sun.r} />
 
       {far.map((c) => (
         <Cloudlet key={c.seed} {...c} />
