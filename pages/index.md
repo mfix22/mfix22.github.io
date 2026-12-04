@@ -22,7 +22,7 @@ Hey there, I'm Mike ✌🏻. I've been working as a frontend engineer at [Stripe
 
 ## Work
 
-- Head of open source & frontend engineer at [Stripe](https://stripe.com)
+- Head of open source & engineer at [Stripe](https://stripe.com)
 - Creator & maintainer of [Carbon](https://carbon.now.sh) and [Ranger](https://reporanger.com)
 - [Contrary Capital](https://contrary.com) alum & scout
 - President of [Transcend](https://transcenduw.com)
