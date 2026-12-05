@@ -727,36 +727,23 @@
 
 /* ----------------------------------------------------------------- footer */
 
+/* just the round pause button, floating in the corner (the copyright and
+   the links are on the bulletin board) */
 .footer {
   position: absolute;
   z-index: 2;
   right: 12px;
-  bottom: 8px;
-  max-width: calc(100% - 24px);
-  padding: 2px 12px 3px;
-  border: 2px solid var(--ink);
-  border-radius: 999px;
-  background: var(--paper);
-  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.45);
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: right;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 0;
+  line-height: 0;
 }
 
-/* "Pause motion" toggle: a little round button at the end of the footer
-   (just the icon; the label is for screen readers) */
-.motion {
-  white-space: nowrap;
-}
-
+/* "Pause motion" toggle: a round badge (the label is for screen readers) */
 .pause {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  /* sits in the text line without making it taller */
-  margin: -4px 0;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -769,21 +756,23 @@
 }
 
 /* 24px target around the 20px badge */
+/* a thumb-sized target around the badge */
 .pause::after {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: -9px;
 }
 
 .pause svg {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   box-sizing: border-box;
-  padding: 2px;
+  padding: 4px;
   border: 2px solid var(--ink);
   border-radius: 50%;
   background: var(--paper);
+  box-shadow: -2px 2px 0 rgba(27, 21, 17, 0.45);
   fill: var(--ink);
 }
 
@@ -811,6 +800,9 @@
   outline-offset: 2px;
 }
 
+/* the copyright is on the bulletin board's sticky note: here it is only
+   for screen readers */
+.copy,
 .pauseText {
   position: absolute;
   width: 1px;
@@ -890,46 +882,6 @@
     padding: 20px 14px calc(26px + env(safe-area-inset-bottom)) 12px;
     font-size: 15px;
   }
-
-  /* just the round pause badge in the corner, clear of Mike's sneakers:
-     the copyright is on the bulletin board's sticky note, and the links are
-     for wider screens (the copyright stays here for screen readers) */
-  .footer {
-    right: 8px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    padding: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    line-height: 0;
-  }
-
-  .copy {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .links,
-  .sep,
-  .by {
-    display: none;
-  }
-
-  .pause svg {
-    width: 26px;
-    height: 26px;
-    padding: 4px;
-    box-shadow: -2px 2px 0 rgba(27, 21, 17, 0.45);
-  }
-
-  /* a thumb-sized target around the badge */
-  .pause::after {
-    inset: -9px;
-  }
 }
 
 @keyframes slideUp {
@@ -965,7 +917,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   /* nothing moves anyway */
-  .footer > .motion {
+  .footer {
     display: none;
   }
 
@@ -1086,7 +1038,7 @@
   opacity: 0.35;
 }
 
-/* Night: the title and footer pill go moonlit (cooler, a touch darker paper)
+/* Night: the title and the pause button go moonlit (cooler, a touch darker paper)
    so they don't glow like stickers on the navy scene; teal "Fix" stays. */
 :global(html[data-night]) .title {
   --title-cream: #e9e3d2;
@@ -1094,13 +1046,4 @@
 
 :global(html[data-night]) .footer {
   --paper: #dcdcd8;
-  box-shadow:
-    inset 1px 1px 0 rgba(196, 214, 240, 0.7),
-    -3px 3px 0 rgba(8, 10, 28, 0.6);
-}
-
-@media (max-width: 640px) {
-  :global(html[data-night]) .footer {
-    box-shadow: none;
-  }
 }
