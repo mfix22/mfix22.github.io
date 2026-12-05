@@ -740,6 +740,7 @@ export function Street({ markdoc }) {
               pole={layout.nav === 'yard' ? 84 : 96}
               maxK={layout.nav === 'yard' ? 1.15 : 0.96}
               links={socials}
+              year={year}
               mike={mike}
               obstacles={curbProps}
               ceilingRef={introRef}
@@ -775,9 +776,9 @@ export function Street({ markdoc }) {
       })}
 
       <footer ref={footerRef} className={styles.footer}>
-        <span>© 2016–{year} Mike Fix</span>
+        <span className={styles.copy}>© 2016–{year} Mike Fix</span>
         <span className={styles.sep}> · </span>
-        <span>
+        <span className={styles.links}>
           <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> ·{' '}
           <span className={styles.by}>powered by </span>
           <Link href="https://markdoc.dev">Markdoc</Link>

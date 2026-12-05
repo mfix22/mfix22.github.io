@@ -745,7 +745,7 @@
 }
 
 /* "Pause motion" toggle: a little round button at the end of the footer
-   (wide screens show just the icon; phones give it its own line) */
+   (just the icon; the label is for screen readers) */
 .motion {
   white-space: nowrap;
 }
@@ -811,7 +811,6 @@
   outline-offset: 2px;
 }
 
-/* the label is for screen readers on wide screens, visible on phones */
 .pauseText {
   position: absolute;
   width: 1px;
@@ -892,55 +891,44 @@
     font-size: 15px;
   }
 
-  /* short lines in the corner, clear of Mike's sneakers */
+  /* just the round pause badge in the corner, clear of Mike's sneakers:
+     the copyright is on the bulletin board's sticky note, and the links are
+     for wider screens (the copyright stays here for screen readers) */
   .footer {
-    right: 4px;
-    bottom: max(6px, env(safe-area-inset-bottom));
-    max-width: none;
-    padding: 3px 6px 4px;
-    border-width: 1.5px;
-    border-radius: 10px 12px 9px 11px;
-    /* the typewriter face is wide: squeezed a touch to keep the corner
-       footprint it had, clear of Mike's sneakers */
-    font-size: 10px;
-    letter-spacing: -0.03em;
-    line-height: 1.45;
+    right: 8px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    line-height: 0;
   }
 
-  /* (and a hair more on the narrowest phones, where Mike stands closest) */
-  @media (max-width: 380px) {
-    .footer {
-      padding-right: 5px;
-      padding-left: 5px;
-      letter-spacing: -0.045em;
-    }
-  }
-
-  .footer > span {
-    display: block;
+  .copy {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
     white-space: nowrap;
   }
 
-  .footer > .sep,
-  .motion > .sep,
+  .links,
+  .sep,
   .by {
     display: none;
   }
 
-  .footer > .motion {
-    margin-top: 3px;
+  .pause svg {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+    box-shadow: -2px 2px 0 rgba(27, 21, 17, 0.45);
   }
 
-  .pause {
-    margin: 0;
-  }
-
-  .pauseText {
-    position: static;
-    width: auto;
-    height: auto;
-    overflow: visible;
-    clip: auto;
+  /* a thumb-sized target around the badge */
+  .pause::after {
+    inset: -9px;
   }
 }
 
@@ -1109,4 +1097,10 @@
   box-shadow:
     inset 1px 1px 0 rgba(196, 214, 240, 0.7),
     -3px 3px 0 rgba(8, 10, 28, 0.6);
+}
+
+@media (max-width: 640px) {
+  :global(html[data-night]) .footer {
+    box-shadow: none;
+  }
 }

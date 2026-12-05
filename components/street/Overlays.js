@@ -984,6 +984,7 @@ export function PoleFlyer({
   pole = 84,
   maxK = 1.15,
   links,
+  year,
   mike,
   obstacles,
   ceilingRef,
@@ -1039,6 +1040,17 @@ export function PoleFlyer({
           <span className={cx(styles.note, styles.sticky)}>
             <span className={styles.pin} style={{ '--pin': '#d8352a' }} />
             <Scribble className={styles.scrawl} rows={[18, 22, 14, 20]} />
+            {/* on phones the footer's copyright moves here, in tiny print
+                (the footer keeps it for screen readers) */}
+            {year ? (
+              <span className={styles.credit}>
+                © 2016–
+                <br />
+                {year}
+                <br />
+                Mike Fix
+              </span>
+            ) : null}
           </span>
           <span className={cx(styles.note, styles.lost)}>
             <span className={styles.pin} style={{ '--pin': '#3fb0a4' }} />
