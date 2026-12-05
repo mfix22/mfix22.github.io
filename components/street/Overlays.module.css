@@ -765,10 +765,16 @@
   opacity: 0.75;
 }
 
+/* real links, underlined in teal like the site's other links (the board
+   itself lets clicks through to the street: these take them) */
 .stickyLink {
+  pointer-events: auto;
   text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 1px;
+  text-decoration-color: var(--link-line, #3fb0a4);
+  text-decoration-thickness: calc(var(--k) * 1.2px);
+  text-underline-offset: calc(var(--k) * 0.8px);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* a bigger target than the tiny print */
@@ -790,7 +796,7 @@
 
 @media (hover: hover) {
   .stickyLink:hover {
-    text-decoration-thickness: 2px;
+    background-color: var(--link-hover, rgba(63, 176, 164, 0.3));
   }
 }
 
