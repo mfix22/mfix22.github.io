@@ -215,16 +215,69 @@ function limb(ctrl, widths, seed, { capEnd = true, w = W_MAIN } = {}) {
 // interior lines only where they help (a finger separation that opens from
 // the tip and fades out toward the knuckles), no outline round every finger.
 
-// A digit (finger or thumb): a tube with a rounded tip, open at the root.
-// `u` places each ring point along it: 0 at the root, 1 at the tip.
-function digit(ctrl, widths) {
-  const t = tube0(ctrl, widths, { capA: false, capB: true, step: 1.2 })
-  const n = t.left.length
-  const u = []
-  for (let i = 0; i < n; i++) u.push(i / (n - 1))
-  for (let i = 0; i < 7; i++) u.push(1) // the rounded tip
-  for (let i = n - 1; i >= 0; i--) u.push(i / (n - 1))
-  return { pts: t.ring, u, left: t.left, right: t.right }
+// A finger (or thumb) as a closed outline: from a root point inside the
+// hand it runs `len` units in the direction `deg` (degrees clockwise from
+// straight up), tapering from width `wr` at the root to `wt` at a rounded
+// tip. `off(t)` bends it sideways (to the right of its direction; t = 0 at
+// the root, 1 at the tip). `u` says how far along the finger each outline
+// point lies, so interior lines can fade in toward the tip. The outline
+// starts `back` units behind the root, so its closing edge stays buried in
+// the hand.
+function finger(
+  root,
+  deg,
+  len,
+  wr,
+  wt,
+  { off = () => 0, step = 1, back = 4 } = {},
+) {
+  const r = (deg * Math.PI) / 180
+  const dx = Math.sin(r)
+  const dy = -Math.cos(r)
+  const nx = Math.cos(r)
+  const ny = Math.sin(r)
+  const reach = len - wt / 2
+  const n = Math.max(4, Math.ceil((reach + back) / step))
+  const L = []
+  const R = []
+  const U = []
+  for (let i = 0; i <= n; i++) {
+    const sl = -back + (i / n) * (reach + back)
+    const t = Math.max(0, sl / reach)
+    const h = (wr + (wt - wr) * Math.pow(t, 0.85)) / 2
+    const o = off(Math.max(0, sl) / len)
+    const cx = root[0] + dx * sl + nx * o
+    const cy = root[1] + dy * sl + ny * o
+    L.push([cx - nx * h, cy - ny * h])
+    R.push([cx + nx * h, cy + ny * h])
+    U.push(Math.max(0, sl) / len)
+  }
+  // the tip: a half circle round the end of the (possibly bent) axis
+  const e = n
+  const ex0 = (L[e][0] + R[e][0]) / 2
+  const ey0 = (L[e][1] + R[e][1]) / 2
+  let tx = ex0 - (L[e - 1][0] + R[e - 1][0]) / 2
+  let ty = ey0 - (L[e - 1][1] + R[e - 1][1]) / 2
+  const tl = Math.hypot(tx, ty) || 1
+  tx /= tl
+  ty /= tl
+  const hx = (L[e][0] - R[e][0]) / 2
+  const hy = (L[e][1] - R[e][1]) / 2
+  const rad = Math.hypot(hx, hy)
+  const cap = []
+  for (let k = 1; k < 10; k++) {
+    const a = (k / 10) * Math.PI
+    cap.push([
+      ex0 + hx * Math.cos(a) + tx * rad * Math.sin(a),
+      ey0 + hy * Math.cos(a) + ty * rad * Math.sin(a),
+    ])
+  }
+  return {
+    pts: [...L, ...cap, ...R.slice().reverse()],
+    u: [...U, ...cap.map(() => 1), ...U.slice().reverse()],
+    left: L,
+    right: R,
+  }
 }
 const blob = (ctrl) => spline(ctrl, { closed: true, step: 1.2 })
 // every ring wound the same way round, so overlapping parts in one path
@@ -1417,143 +1470,61 @@ const STEAM_2 = stroke(
 )
 
 // The hand round the cup (his right, the viewer's left). The back of the
-// hand is turned out to the viewer's left, seen nearly edge-on: a narrow
-// mass down the cup's left side that flows out of the wrist. The fingers
-// wrap the front of the cup at a gentle downward slant, sagging a little in
-// the middle (the cup is round), and get shorter down the hand: index and
-// middle reach the far edge and turn out of sight, the ring stops short of
-// it and the pinky, shortest, curls under. The thumb lies along the front
-// of the lid's rim. Only the fingertips carry separation lines, so the
-// fingers read as one grip rather than a row of bars.
-// a finger whose end turns away round the far side of the cup: the tip is a
-// flattened cap (`squash` of a round one), so the finger reads as bending
-// out of sight rather than ending
-function bentDigit(ctrl, widths, squash) {
-  const t = tube0(ctrl, widths, { capA: false, capB: false, step: 1.2 })
-  const n = t.left.length
-  const L = t.left[n - 1]
-  const R = t.right[n - 1]
-  const cx = (L[0] + R[0]) / 2
-  const cy = (L[1] + R[1]) / 2
-  const hx = (L[0] - R[0]) / 2
-  const hy = (L[1] - R[1]) / 2
-  const c0 = t.center[t.center.length - 2]
-  const c1 = t.center[t.center.length - 1]
-  const el = Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) || 1
-  const ex = ((c1[0] - c0[0]) / el) * Math.hypot(hx, hy) * squash
-  const ey = ((c1[1] - c0[1]) / el) * Math.hypot(hx, hy) * squash
-  const cap = []
-  for (let k = 1; k < 8; k++) {
-    const a = (k / 8) * Math.PI
-    cap.push([
-      cx + hx * Math.cos(a) + ex * Math.sin(a),
-      cy + hy * Math.cos(a) + ey * Math.sin(a),
-    ])
-  }
-  const u = []
-  for (let i = 0; i < n; i++) u.push(i / (n - 1))
-  for (let i = 0; i < 7; i++) u.push(1)
-  for (let i = n - 1; i >= 0; i--) u.push(i / (n - 1))
-  return {
-    pts: [...t.left, ...cap, ...t.right.slice().reverse()],
-    u,
-    left: t.left,
-    right: t.right,
-  }
-}
+// hand runs down the cup's left side, seen almost edge-on: a narrow mass
+// out of the wrist. The four fingers wrap the front of the cup as stacked
+// bands that bow a little (the cup is round and we see it from above) and
+// get shorter down the hand: index and middle reach round the far edge and
+// stand just proud of it, the ring stops short, the pinky shortest. The
+// thumb lies along the front of the lid's rim. Only the outer ends of the
+// finger separations are inked, so the fingers read as one grip.
 const HAND_C_K = 1.03
 const HAND_C_T = about(HAND_C_K, 58, 410)
-// a finger across the front of the cup from its knuckle (rx, ry) to (tx,
-// ty), sagging a little in the middle (the cup is round)
-const cupFinger = ([rx, ry], [tx, ty], wb, wt, squash = 0, curl = 0) => {
-  const mx = (rx + tx) / 2
-  const ctrl = [
-    [rx - 5, ry - 1],
-    [rx + (mx - rx) * 0.7, ry + 2.6 + (ty - ry) * 0.35],
-    [mx + (tx - mx) * 0.6, ty + 2.2],
-    [tx, ty + curl],
-  ]
-  const w = [wb, wb * 0.98, (wb + wt) / 2, wt]
-  return squash ? bentDigit(ctrl, w, squash) : digit(ctrl, w)
-}
-const C_PINKY = cupFinger([64, 446], [79.4, 450.4], 8, 6.4, 0, 2)
-const C_RING = cupFinger([65.6, 437.4], [86.4, 442], 8.8, 7.2)
-const C_MIDDLE = cupFinger([66.4, 428.4], [92.4, 433], 9.4, 7.8, 0.45)
-const C_INDEX = cupFinger([66.6, 419.6], [93.2, 424], 9, 7.6, 0.45)
 const C_BACK = blob([
-  [53.2, 402],
-  [59.6, 400.6],
-  [65.4, 404.6],
-  [67.8, 414],
-  [68.2, 427],
-  [67.4, 440],
-  [64.6, 451.6],
-  [59.6, 456.8],
-  [54, 455],
-  [50.4, 447],
-  [48.6, 434],
-  [49.2, 421],
-  [50.8, 410],
+  [54.2, 404.4],
+  [58.6, 402.4],
+  [63.2, 405.6],
+  [64.2, 414],
+  [63.8, 426],
+  [63, 437],
+  [61.4, 444.4],
+  [58.2, 448.2],
+  [54.2, 447.4],
+  [51.4, 442.6],
+  [50.4, 435],
+  [50.4, 424],
+  [51, 414],
 ])
-// the thumb lies along the front of the lid's rim
-const C_THUMB = digit(
-  [
-    [59.6, 414],
-    [62.4, 406.6],
-    [68.8, 403.2],
-    [77.6, 402.6],
-  ],
-  [10.4, 9.6, 8.6, 7.8],
-)
+const bow = (sag) => (t) => sag * Math.sin(Math.PI * Math.min(1, t * 1.05))
+const cupFinger = (root, len, wr, wt, sag) =>
+  finger(root, 90, len, wr, wt, { off: bow(sag), back: 1.5 })
+const C_INDEX = cupFinger([55, 418.8], 41.4, 9.6, 8.8, 1.6)
+const C_MIDDLE = cupFinger([55, 427], 41, 9.6, 8.8, 1.6)
+const C_RING = cupFinger([55.4, 435], 35, 9.2, 8.4, 1.4)
+const C_PINKY = cupFinger([56, 442.4], 28, 8.4, 7.6, 1.1)
+const C_THUMB = finger([57, 413.4], 80, 22, 9.6, 7.4)
+const C_SEP = { w: 3.8, min: 0.5, wi: 1.3, fade: [0.5, 0.78] }
 const C_PARTS = [
   behind(ARM_C_LO_C, ARM_C_LO_W, HAND_C_K, 58, 410),
-  { pts: C_BACK, w: 4.4, min: 0.3 },
-  { ...C_PINKY, w: 3.8, min: 0.5, wi: 1.1, fade: [0.65, 0.9] },
-  { ...C_RING, w: 3.8, min: 0.5, wi: 1.1, fade: [0.68, 0.92] },
-  { ...C_MIDDLE, w: 3.8, min: 0.5, wi: 1.1, fade: [0.68, 0.92] },
-  { ...C_INDEX, w: 3.8, min: 0.5, wi: 1.1, fade: [0.68, 0.92] },
-  { ...C_THUMB, w: 4, min: 0.55, wi: 2.4, fade: [0, 0.3] },
+  { pts: C_BACK, w: 4.4, min: 0.32 },
+  { ...C_PINKY, ...C_SEP },
+  { ...C_RING, ...C_SEP },
+  { ...C_MIDDLE, ...C_SEP },
+  { ...C_INDEX, ...C_SEP },
+  { ...C_THUMB, w: 3.8, min: 0.62, wi: 1.3, fade: [0.35, 0.6] },
 ]
 const HAND_C_FILL = fills(C_PARTS.slice(1))
-// the back of the hand's shadow side (inside its own outline)
-const HAND_C_SHADE =
-  poly(leftOf(C_BACK, (y) => 55 + (y - 411) * 0.02)) +
-  // the thumb's underside, so it stands off the rim
-  poly([
-    ...C_THUMB.right,
-    ...C_THUMB.right
-      .slice()
-      .reverse()
-      .map(([x, y]) => [x, y - 2.4]),
-  ])
-// the silhouette and soft separations, plus knuckle hints where the index
-// and middle fingers leave the back of the hand
+// the back of the hand's shadow side
+const HAND_C_SHADE = poly(leftOf(C_BACK, () => 55.2))
+// the silhouette and soft separations, plus the thumb nail
 const HAND_C_INK =
   handInk(C_PARTS, 4) +
   mark(
     [
-      [66.6, 415.6],
-      [69.2, 418.6],
+      [74.4, 407.2],
+      [76.4, 406],
+      [78, 406.8],
     ],
-    1.3,
-    830,
-  ) +
-  mark(
-    [
-      [66.8, 424.6],
-      [69.2, 427.6],
-    ],
-    1.3,
-    831,
-  ) +
-  // the thumb nail
-  mark(
-    [
-      [73.4, 399.8],
-      [77.2, 399.4],
-      [80, 401.8],
-    ],
-    1.5,
+    1.1,
     841,
   )
 
@@ -1581,102 +1552,46 @@ const ARM_P_LO_W = [17.5, 15, 13.5]
 const ARM_P_LO = limb(ARM_P_LO_C, ARM_P_LO_W, 502, { capEnd: false })
 const HAND_P_K = 1.06
 const HAND_P_T = about(HAND_P_K, 222, 408)
-// the back of the hand: barely wider than the wrist it flows out of, a
-// little wider again across the knuckles
+// the back of the hand, turned a little to us: it flares from the thin
+// wrist to the knuckles, the knuckle line dropping a touch toward the pinky
 const P_BACK = blob([
-  [215.6, 404.8],
-  [222.5, 404.6],
-  [229.6, 406.6],
-  [232.2, 414],
-  [232.6, 421],
-  [232.2, 428.4],
-  [231.6, 434.4],
-  [227.6, 439.6],
-  [219.6, 440],
-  [213.6, 436],
-  [212.4, 427],
-  [213.8, 414.4],
+  [216, 405],
+  [222.6, 404.4],
+  [229.2, 405.4],
+  [232, 411.4],
+  [233.4, 419],
+  [232.6, 425.4],
+  [229.6, 429.4],
+  [223, 429.6],
+  [215.4, 428],
+  [213.6, 421],
+  [214, 413],
 ])
-// fingers, back to front: pinky (outside) ... index (inside, nearest us);
-// each curls in toward the leg, the middle longest, the pinky shortest
+// the fingers hang together, the middle longest, curling in toward the leg
+// (their tips drift that way, the index's most); the index (inside) is
+// nearest us
+const curl = (k) => (t) => k * t * t
 const P_FINGERS = [
-  [
-    [
-      [229.4, 422],
-      [231.8, 438],
-      [230.6, 445],
-      [227.8, 447.8],
-    ],
-    [7.4, 6.6, 5.8, 4.8],
-  ],
-  [
-    [
-      [226.4, 434],
-      [227.4, 444.6],
-      [225.8, 451.6],
-      [222.4, 454.8],
-    ],
-    [7, 6.8, 6.1, 5.2],
-  ],
-  [
-    [
-      [221.6, 435],
-      [221.8, 447],
-      [220, 454.2],
-      [216.4, 457.6],
-    ],
-    [7.4, 7.2, 6.5, 5.6],
-  ],
-  [
-    [
-      [216.8, 433.6],
-      [216.4, 444],
-      [215.2, 450.8],
-      [213, 454.6],
-    ],
-    [7.2, 7, 6.3, 5.4],
-  ],
-].map(([c, w], i) => ({
-  ...digit(c, w),
-  w: i === 3 ? 3.8 : 3.6,
-  min: 0.45,
-  wi: 1.7,
-  fade: [0.3, 0.6],
-}))
+  finger([229.2, 427.4], 183, 20.5, 6.2, 4.8, { off: curl(2.4) }),
+  finger([226, 427], 185, 24.5, 6.8, 5.2, { off: curl(2.8) }),
+  finger([221.8, 426.4], 186, 26.5, 7, 5.4, { off: curl(3) }),
+  finger([217.6, 425.6], 188, 24, 6.8, 5.2, { off: curl(2.8) }),
+].map((f) => ({ ...f, w: 3.7, min: 0.45, wi: 1.05, fade: [0.5, 0.75] }))
 // the thumb hangs in front on the inside, relaxed, its tip a little apart
 // from the index finger
-const P_THUMB = digit(
-  [
-    [217.4, 413],
-    [213.4, 423.6],
-    [210.4, 432],
-    [209.8, 439],
-  ],
-  [9.4, 8.6, 7.8, 7],
-)
+const P_THUMB = finger([216, 412], 204, 21, 9, 6.8, { off: curl(-1) })
 const P_PARTS = [
   behind(ARM_P_LO_C, ARM_P_LO_W, HAND_P_K, 222, 408),
   { pts: P_BACK, w: 4.4, min: 0.4 },
   ...P_FINGERS,
-  { ...P_THUMB, w: 4, min: 0.55, wi: 2.4, fade: [0.4, 0.7] },
+  { ...P_THUMB, w: 4, min: 0.55, wi: 1.6, fade: [0.45, 0.7] },
 ]
 const HAND_P_FILL = fills(P_PARTS.slice(1))
-// the shadow side: a narrow band down the inside of the back of the hand
-const HAND_P_SHADE = poly(
-  leftOf(P_BACK, (y) => 215.4 + 1.6 * Math.sin(((y - 405) / 36) * Math.PI)),
-)
-// + the thumb nail
-const HAND_P_INK =
-  handInk(P_PARTS, 4) +
-  mark(
-    [
-      [207.4, 435.6],
-      [208, 439.8],
-      [211, 440.8],
-    ],
-    1.1,
-    1121,
-  )
+// the shadow side: down the inside of the back of the hand and the thumb
+const HAND_P_SHADE =
+  poly(leftOf(P_BACK, (y) => 216.8 + (y - 405) * 0.02)) +
+  poly(leftOf(P_THUMB.pts, (y) => 213.6 - (y - 412) * 0.25))
+const HAND_P_INK = handInk(P_PARTS, 4)
 
 // the free arm as single paths: upper arm + forearm (the sleeve covers the
 // shoulder end), drawn under the sleeve
@@ -1752,101 +1667,66 @@ const SLEEVE_V_INK =
   )
 // The V (his left hand, the viewer's right), palm to us, drawn oversize
 // about the wrist (it is the hand people click for, and must read at phone
-// size). Real proportions: the palm a little longer than it is wide and only
-// a little wider than the wrist; index and middle about as long as the palm,
-// tapering to round tips, the middle the longer, spread in a V of about 20°;
-// ring and pinky folded into the palm (only their bent middle joints show as
-// two low bumps at the top right) with the thumb laid across them.
+// size). The palm flares from the wrist and is about as long as it is wide;
+// index and middle are about as long as the palm, tapering to round tips,
+// the middle the longer, spread in a V. Ring and pinky fold down into the
+// palm: their bent middle joints show as two rounded bumps at its top
+// right, and the thumb lies across them.
 const HAND_V_K = 1.3
 const HAND_V_T = about(HAND_V_K, 262, 242)
-// a finger from its knuckle (bx, by), leaning `deg` from straight up
-const vFinger = (bx, by, deg, len, wb, wt, bend = 0) => {
-  const r = (deg * Math.PI) / 180
-  const dx = Math.sin(r)
-  const dy = -Math.cos(r)
-  const at = (s, o = 0) => [bx + dx * s - dy * o, by + dy * s + dx * o]
-  return digit(
-    [at(-7), at(len * 0.35), at(len * 0.7, bend), at(len, bend * 1.6)],
-    [wb, wb * 0.98, (wb + wt) / 2, wt],
-  )
-}
-// the palm's outline carries the folded ring and pinky too: their bent
-// middle joints are the two rounded bumps at its top right (the ring's the
-// higher), and their fingers run down into the palm under the thumb
 const V_PALM = blob([
-  [256, 251],
-  [263, 252],
-  [269.6, 250],
-  [273.4, 243],
-  [277, 235.6],
-  [278.8, 228],
-  [279.4, 222],
-  [278.6, 217.6],
-  [276, 215.4],
-  [273.9, 218.2, 1],
-  [273, 213],
-  [270.2, 210.4],
-  [267, 211.6],
-  [262, 216],
-  [256, 216.8],
-  [252.8, 219],
-  [251.8, 225],
-  [251.2, 231],
-  [252, 239],
-  [253.6, 245],
+  [255.4, 245.4],
+  [262.4, 246.4],
+  [269, 245],
+  [275.4, 239.4],
+  [276.8, 236.4],
+  [277.2, 233.4],
+  [276.8, 230],
+  [275.2, 228.4],
+  [269.4, 227],
+  [262, 222.6],
+  [254, 223.2],
+  [250.8, 226],
+  [250.6, 232],
+  [251.6, 239],
+  [253.2, 243.4],
 ])
-const V_INDEX = vFinger(256.6, 218.6, -11, 24, 9.4, 7.2, -0.4)
-const V_MIDDLE = vFinger(264.2, 217.2, 9, 27.4, 9.8, 7.5, 0.3)
-const V_THUMB = digit(
-  [
-    [256.8, 241],
-    [259.2, 233.8],
-    [266, 229.6],
-    [273.6, 227.2],
-  ],
-  [10.4, 9.8, 8.8, 8],
-)
+const V_INDEX = finger([254.6, 225.4], -11, 25.4, 7, 6, {
+  off: (t) => -0.5 * t,
+})
+const V_MIDDLE = finger([261.6, 225], 9, 27.6, 7.2, 6.2, {
+  off: (t) => 0.4 * t,
+})
+// the folded fingers: each a short rounded stub pointing down into the palm
+// from its bent middle joint, barely above the knuckle line (the pinky's
+// lower and smaller); the thumb covers their lower ends
+const V_PINKY = finger([273.4, 234], 0, 10, 5.8, 5.8)
+const V_RING = finger([268.2, 233.6], 0, 11.6, 6.6, 6.6)
+const V_THUMB = finger([254.2, 239.6], 64, 20.4, 8.8, 7.2, {
+  off: (t) => -0.6 * t,
+  back: 1,
+})
 const V_PARTS = [
   behind(ARM_V_LO_C, ARM_V_LO_W, HAND_V_K, 262, 242),
   { pts: V_PALM, w: 4, min: 0.48 },
+  { ...V_PINKY, w: 3.6, min: 0.48, wi: 0 },
+  { ...V_RING, w: 3.6, min: 0.48, wi: 0 },
   { ...V_INDEX, w: 3.8, min: 0.42, wi: 0 },
   { ...V_MIDDLE, w: 3.8, min: 0.42, wi: 0 },
-  { ...V_THUMB, w: 3.8, min: 0.5, wi: 2.4, fade: [0.15, 0.45] },
+  { ...V_THUMB, w: 3.8, min: 0.5, wi: 1.8, fade: [0.12, 0.32] },
 ]
 const HAND_V_FILL = fills(V_PARTS.slice(1))
-// shadow down the thumb side of the palm and the index finger
+// shadow down the thumb side of the palm and under the thumb
 const HAND_V_SHADE =
-  poly(leftOf(V_PALM, (y) => 254.2 + (244 - y) * 0.02)) +
-  poly(
-    leftOf(V_INDEX.pts, (y) => {
-      const t = clamp((218.6 - y) / 25, 0, 1)
-      return 254.4 - t * 5.4
-    }),
-  )
-// one short line down from the valley between the folded fingers' bumps
-// toward the thumb laid across their tips: an even line that only thins
-// over its last stretch
-const fold = (ctrl, w) => {
-  const pts = spline(ctrl, { step: 0.8 })
-  const n = pts.length
-  return pack(
-    ribbon(
-      pts,
-      pts.map((_, i) => w * Math.min(1, 0.35 + (1.6 * (n - 1 - i)) / n)),
-      false,
-    ),
-  )
-}
-const HAND_V_INK =
-  handInk(V_PARTS, 4) +
-  fold(
-    [
-      [273.9, 218.2],
-      [273.8, 220.6],
-      [273.5, 222.8],
-    ],
-    1.5,
-  )
+  poly(leftOf(V_PALM, (y) => 255.2 + (244 - y) * 0.03)) +
+  poly([
+    ...V_THUMB.right.slice(3),
+    ...V_THUMB.right
+      .slice(3)
+      .reverse()
+      .map(([x, y]) => [x - 1, y + 2.2]),
+  ])
+const HAND_V_INK = handInk(V_PARTS, 4)
 
 // ============================================================ head
 // Traced from the owner's drawing (1000 × 1000 px artboard), relative path
