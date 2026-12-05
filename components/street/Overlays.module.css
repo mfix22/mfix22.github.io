@@ -765,12 +765,12 @@
   opacity: 0.75;
 }
 
-/* real links, underlined in teal like the site's other links (the board
-   itself lets clicks through to the street: these take them) */
+/* real links, underlined in ink (the board itself lets clicks through to
+   the street: these take them) */
 .stickyLink {
   pointer-events: auto;
   text-decoration: underline;
-  text-decoration-color: var(--link-line, #3fb0a4);
+  text-decoration-color: var(--ink);
   text-decoration-thickness: calc(var(--k) * 1.2px);
   text-underline-offset: calc(var(--k) * 0.8px);
   touch-action: manipulation;
