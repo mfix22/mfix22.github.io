@@ -7,7 +7,7 @@ email: mrfix84@gmail.com
 # clicking Mike's coffee cup opens this, in a new tab
 coffee: https://goo.gl/maps/VsJW2cLXMcGCWrgs5
 # houses whose number is kept free of a section (for later)
-reserve: [8]
+reserve: [9]
 ---
 
 Hey there, I'm Mike ✌🏻. I've been working as an engineer at [Stripe](https://stripe.com/) for the last 7 years, currently on [Frontier](https://frontierclimate.com/) and [Climate](https://stripe.com/climate). You might know me from my open-source projects, like [Carbon](https://carbon.now.sh/) and [Ranger](https://reporanger.com/).
