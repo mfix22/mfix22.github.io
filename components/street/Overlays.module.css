@@ -747,17 +747,6 @@
   transform: rotate(-7deg);
 }
 
-/* the copyright, scrawled on the sticky note (phones only) */
-.credit {
-  display: none;
-  font-family: 'Permanent Marker', 'Knewave', cursive;
-  font-size: calc(var(--k) * 4.6px);
-  line-height: 1.05;
-  text-align: center;
-  white-space: nowrap;
-  color: var(--ink);
-}
-
 /* the LOST CAT notice, top right */
 .lost {
   right: calc(var(--k) * 6px);
@@ -819,6 +808,15 @@
   border-radius: 2px 3px 0 0;
   box-shadow: -4px 4px 0 rgba(27, 21, 17, 0.35);
   color: var(--toner);
+}
+
+/* the copyright, scrawled on the sheet beside the cap */
+.credit {
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: calc(var(--k) * 5.6px);
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--ink);
 }
 
 .capDoodle {
@@ -1180,19 +1178,7 @@
   }
 
   .sticky {
-    left: calc(var(--k) * 4px);
-    top: calc(var(--k) * 6px);
-    width: calc(var(--k) * 27px);
-    height: calc(var(--k) * 28px);
-    padding-top: calc(var(--k) * 9px);
-  }
-
-  .sticky .scrawl {
     display: none;
-  }
-
-  .credit {
-    display: block;
   }
 
   .lost {

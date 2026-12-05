@@ -1040,17 +1040,6 @@ export function PoleFlyer({
           <span className={cx(styles.note, styles.sticky)}>
             <span className={styles.pin} style={{ '--pin': '#d8352a' }} />
             <Scribble className={styles.scrawl} rows={[18, 22, 14, 20]} />
-            {/* on phones the footer's copyright moves here, in tiny print
-                (the footer keeps it for screen readers) */}
-            {year ? (
-              <span className={styles.credit}>
-                © 2016–
-                <br />
-                {year}
-                <br />
-                Mike Fix
-              </span>
-            ) : null}
           </span>
           <span className={cx(styles.note, styles.lost)}>
             <span className={styles.pin} style={{ '--pin': '#3fb0a4' }} />
@@ -1063,7 +1052,17 @@ export function PoleFlyer({
           <div className={styles.sheet} aria-hidden="true">
             <span className={styles.pin} style={{ '--pin': '#d7a23c' }} />
             <CapDoodle />
-            <Scribble className={styles.scrawl} rows={[22, 26, 16]} />
+            {/* the copyright, in tiny print (the footer keeps it for
+                screen readers) */}
+            {year ? (
+              <span className={styles.credit}>
+                © 2016–{year}
+                <br />
+                Mike Fix
+              </span>
+            ) : (
+              <Scribble className={styles.scrawl} rows={[22, 26, 16]} />
+            )}
           </div>
           <ul className={styles.tabs}>
             {tabs.map((t, i) =>

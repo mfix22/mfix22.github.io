@@ -811,6 +811,10 @@
   outline-offset: 2px;
 }
 
+/* the copyright is on the bulletin board's sticky note: here it is only
+   for screen readers */
+.copy,
+.copy + .sep,
 .pauseText {
   position: absolute;
   width: 1px;
@@ -892,8 +896,7 @@
   }
 
   /* just the round pause badge in the corner, clear of Mike's sneakers:
-     the copyright is on the bulletin board's sticky note, and the links are
-     for wider screens (the copyright stays here for screen readers) */
+     the links are for wider screens */
   .footer {
     right: 8px;
     bottom: max(8px, env(safe-area-inset-bottom));
@@ -902,15 +905,6 @@
     background: none;
     box-shadow: none;
     line-height: 0;
-  }
-
-  .copy {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
   }
 
   .links,
