@@ -1,0 +1,1283 @@
+/* HTML props layered on top of the SVG street: hand-painted plywood yard
+   signs, the narrow-screen fingerpost, the weathered street-name sign (social
+   links) and the dented mailbox. Everything scales with --k (set inline from
+   the scene's depth) so the props sit in the picture at the right size.
+   Colours are palette.js's: INK #1b1511, WOOD #8d6a4b / WOOD_SH #5a4334,
+   plywood #c9a46a with cream paint #efe4c7, STREET_GREEN #2f6b47, METAL
+   #8e9493, ACID #c5d43a. */
+
+.srOnly {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* -------------------------------------------------------------- yard signs */
+
+.sign {
+  --ink: #1b1511;
+  --wood: #8d6a4b;
+  --wood-shade: #5a4334;
+  --k: 1;
+  --sign: #a8302a;
+  --tilt: 0deg;
+  --dx: 0px;
+  /* taller stakes, to stand clear of a nearer sign (Overlays.js) */
+  --lift: 0px;
+  /* how far left of the anchor its shadow may run (Overlays.js) */
+  --room: 9999px;
+  --bw: calc(1.5px + var(--k) * 1.2px);
+  position: absolute;
+  transform: translate(calc(-50% + var(--dx)), -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  isolation: isolate;
+  width: max-content;
+  padding: 0 0 calc(var(--k) * 30px + var(--lift));
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The sign's cast shadow, thrown by the same low sun as every shadow in the
+   SVG (ink.js SUN_GROUND: long, to the left, a touch toward the camera): a
+   hard-edged parallelogram running down-left from the right stake's foot,
+   about 1.45x the sign's height past the left stake (the board is ~48px tall
+   at --k 1), but never past its house's wall or across Mike (--room). INK at
+   the scene's CAST opacity. */
+.sign::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  right: 16%;
+  bottom: calc(var(--k) * -2px);
+  width: min(
+    calc(84% + 1.45 * (var(--k) * 78px + var(--lift))),
+    max(0px, calc(var(--room) + var(--dx) + 34%))
+  );
+  height: calc(var(--k) * 7px);
+  background: rgba(27, 21, 17, 0.56);
+  transform-origin: 100% 0;
+  transform: rotate(-2.5deg) skewX(-68deg);
+  pointer-events: none;
+}
+
+/* a hard little contact blob where each stake goes into the lawn */
+.sign::before {
+  --blob: calc(var(--k) * 15px + var(--bw) * 2);
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: calc(18% - var(--k) * 3.5px);
+  right: calc(18% - var(--k) * 3.5px);
+  bottom: calc(var(--k) * -2.5px);
+  height: calc(var(--k) * 5px);
+  background:
+    radial-gradient(closest-side, rgba(27, 21, 17, 0.7) 90%, transparent 100%)
+      left / var(--blob) 100% no-repeat,
+    radial-gradient(closest-side, rgba(27, 21, 17, 0.7) 90%, transparent 100%)
+      right / var(--blob) 100% no-repeat;
+  pointer-events: none;
+}
+
+/* The board is drawn by PlyBoard (.ply) behind the label. Its ink drop
+   shadow falls down-left, away from the low sun. */
+.signBoard {
+  position: relative;
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  /* a one-word board still reads as a plank, not a tag (and still out-sizes
+     the farther, two-line boards, so the signs recede with the street) */
+  min-width: calc(var(--k) * 140px);
+  max-width: calc(var(--k) * 152px);
+  min-height: calc(var(--k) * 58px);
+  padding: calc(var(--k) * 7px) calc(var(--k) * 16px) calc(var(--k) * 8px);
+  filter: drop-shadow(
+    calc(var(--k) * -5px) calc(var(--k) * 4px) 0 rgba(27, 21, 17, 0.45)
+  );
+  transform: rotate(var(--tilt));
+  transform-origin: 50% 160%;
+  transition:
+    transform 0.24s cubic-bezier(0.3, 1.7, 0.5, 1),
+    filter 0.24s ease;
+}
+
+.ply {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* brush lettering in the house's colour (darkened for contrast in JS) */
+.signText {
+  display: block;
+  font-family: 'Permanent Marker', var(--font-display);
+  font-size: max(13px, calc(var(--k) * 15.5px * var(--fs, 1)));
+  line-height: 1.05;
+  text-align: center;
+  text-wrap: balance;
+  letter-spacing: 0.02em;
+  color: var(--sign);
+  transform: rotate(-2deg);
+}
+
+/* two wooden stakes behind the board, poking out above it */
+.stakes {
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--k) * -9px);
+  bottom: 0;
+  left: 18%;
+  right: 18%;
+  transform: rotate(var(--tilt));
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
+
+.stakes::before,
+.stakes::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(var(--k) * 8px);
+  box-sizing: content-box;
+  background: linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
+  border: var(--bw) solid var(--ink);
+  border-bottom: 0;
+  border-radius: 2px 3px 0 0;
+}
+
+.stakes::before {
+  left: 0;
+}
+
+.stakes::after {
+  right: 0;
+}
+
+.sign:hover .signBoard,
+.sign.hot .signBoard,
+.sign:focus-visible .signBoard {
+  transform: rotate(calc(var(--tilt) - 4deg)) scale(1.07);
+  filter: drop-shadow(
+    calc(var(--k) * -7px) calc(var(--k) * 7px) 0 rgba(27, 21, 17, 0.45)
+  );
+}
+
+.sign:active .signBoard {
+  transform: rotate(var(--tilt)) translate(-1px, 3px) scale(0.97);
+  filter: drop-shadow(-1px 1px 0 rgba(27, 21, 17, 0.45));
+  transition-duration: 0.06s;
+}
+
+.sign:focus {
+  outline: none;
+}
+
+.sign:focus-visible .signBoard {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 9px var(--ink);
+}
+
+/* the one-time "these open!" hint */
+.sign.nudge .signBoard {
+  animation: nudge 0.8s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+@keyframes nudge {
+  0% {
+    transform: rotate(var(--tilt));
+  }
+  22% {
+    transform: rotate(calc(var(--tilt) - 7deg)) translateY(-7px) scale(1.06);
+  }
+  48% {
+    transform: rotate(calc(var(--tilt) + 5deg)) translateY(-2px) scale(1.04);
+  }
+  72% {
+    transform: rotate(calc(var(--tilt) - 2deg)) scale(1.01);
+  }
+  100% {
+    transform: rotate(var(--tilt));
+  }
+}
+
+/* ----------------------------------------------- narrow screens: fingerpost */
+
+.signpost {
+  --ink: #1b1511;
+  --wood: #8d6a4b;
+  --wood-shade: #5a4334;
+  --k: 1;
+  --s: 1;
+  --post: 46px;
+  --dx: 0px;
+  --lift: 0px;
+  --drop: 0px;
+  --avail: 9999px;
+  --off: calc(var(--k) * 26px);
+  position: absolute;
+  transform: translate(-50%, calc(-100% + var(--drop)));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  isolation: isolate;
+  width: max-content;
+  /* --post is the pole length from JS (usePoleFit uses the same number) */
+  padding-bottom: calc(var(--post) + var(--lift));
+  /* only the boards themselves take clicks, not the box around the post */
+  pointer-events: none;
+}
+
+/* the post's cast shadow, down-left like the yard signs' (see .sign::after),
+   with a hard contact blob at its foot */
+.signpost::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  right: calc(50% - var(--k) * 8px);
+  bottom: calc(var(--k) * -2px);
+  width: calc(1.45 * (var(--post) + var(--lift)) + var(--k) * 70px);
+  height: calc(var(--k) * 7px);
+  background: rgba(27, 21, 17, 0.56);
+  transform-origin: 100% 0;
+  transform: rotate(-2.5deg) skewX(-68deg);
+}
+
+.signpost::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  bottom: calc(var(--k) * -2.5px);
+  width: calc(var(--k) * 20px);
+  height: calc(var(--k) * 5px);
+  transform: translateX(-55%);
+  border-radius: 50%;
+  background: rgba(27, 21, 17, 0.7);
+}
+
+/* the post's sawn-off top, with a cap nailed on */
+.finial {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: calc(var(--k) * 20px);
+  height: calc(var(--k) * 12px);
+  margin-bottom: calc(var(--k) * 2px);
+  background: linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
+  border: 3px solid var(--ink);
+  border-radius: 3px 5px 2px 2px;
+  transform: rotate(-3deg);
+}
+
+.post {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(var(--k) * 8px);
+  bottom: 0;
+  width: calc(var(--k) * 11px);
+  transform: translateX(-50%) rotate(0.8deg);
+  transform-origin: 50% 100%;
+  background: linear-gradient(
+      transparent 0 30%,
+      rgba(27, 21, 17, 0.35) 30% calc(30% + 1.5px),
+      transparent 0
+    ),
+    linear-gradient(90deg, var(--wood-shade) 0 42%, var(--wood) 42%);
+  border: 3px solid var(--ink);
+  border-bottom: 0;
+}
+
+.signpost ul {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--k) * 4px);
+  transform: translateX(var(--dx));
+}
+
+.signpost li {
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+/* offset each board toward the side its house is on */
+.signpost li.toRight {
+  padding-left: var(--off);
+}
+
+.signpost li.toLeft {
+  padding-right: var(--off);
+}
+
+/* Arrow-shaped plywood boards: the clip-path saws the arrow out of the
+   plywood, the ::before is the cream paint slopped on inside it (with a
+   nail), and the stacked drop-shadows on the (unclipped) button ink an
+   outline round it plus a hard shadow down-left. The button's transparent
+   padding stretches the tap target to 44px. */
+.board {
+  --sign: #a8302a;
+  --tilt: 0deg;
+  --a: calc(var(--k) * 17px);
+  position: relative;
+  display: block;
+  padding: 3px 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
+    drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
+    drop-shadow(-3px 3px 0 rgba(27, 21, 17, 0.5));
+  transform: rotate(var(--tilt));
+  transition: transform 0.22s cubic-bezier(0.3, 1.7, 0.5, 1);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.boardFace {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: calc(var(--s) * 38px);
+  min-width: min(calc(var(--k) * 132px), calc(var(--avail) - var(--off)));
+  max-width: min(calc(var(--k) * 186px), calc(var(--avail) - var(--off)));
+  /* plywood with a few grain lines */
+  background: linear-gradient(
+      176deg,
+      transparent 0 22%,
+      rgba(140, 106, 67, 0.55) 22% calc(22% + 1px),
+      transparent 0 64%,
+      rgba(140, 106, 67, 0.45) 64% calc(64% + 1px),
+      transparent 0
+    ),
+    #c9a46a;
+  color: var(--sign);
+  font-family: 'Permanent Marker', var(--font-display);
+  font-size: calc(var(--k) * 16px);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+/* the cream paint field, inset from the sawn edge, with a nail by the end */
+.boardFace::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #efe4c7;
+}
+
+.toRight .boardFace {
+  padding: 5px calc(var(--a) + 9px) 5px 13px;
+  clip-path: polygon(
+    0 2px,
+    calc(100% - var(--a)) 0,
+    100% 50%,
+    calc(100% - var(--a)) 100%,
+    0 calc(100% - 1px)
+  );
+}
+
+.toRight .boardFace::before {
+  background: radial-gradient(
+      circle at 6px 50%,
+      var(--ink) 0 1.6px,
+      transparent 2.2px
+    ),
+    #efe4c7;
+  clip-path: polygon(
+    4px 5px,
+    calc(100% - var(--a) - 2px) 4px,
+    calc(100% - 8px) 50%,
+    calc(100% - var(--a) - 1px) calc(100% - 4px),
+    5px calc(100% - 4px)
+  );
+}
+
+.toLeft .boardFace {
+  padding: 5px 13px 5px calc(var(--a) + 9px);
+  clip-path: polygon(
+    var(--a) 0,
+    100% 2px,
+    100% calc(100% - 1px),
+    var(--a) 100%,
+    0 50%
+  );
+}
+
+.toLeft .boardFace::before {
+  background: radial-gradient(
+      circle at calc(100% - 6px) 50%,
+      var(--ink) 0 1.6px,
+      transparent 2.2px
+    ),
+    #efe4c7;
+  clip-path: polygon(
+    calc(var(--a) + 2px) 4px,
+    calc(100% - 4px) 5px,
+    calc(100% - 5px) calc(100% - 4px),
+    calc(var(--a) + 1px) calc(100% - 4px),
+    8px 50%
+  );
+}
+
+/* squeezed in beside Mike on a narrow screen: smaller type, tighter boards
+   and less stagger, so every label still fits on two lines */
+.signpost.tight {
+  --off: calc(var(--k) * 12px);
+}
+
+.tight .boardFace {
+  font-size: calc(var(--k) * 13px);
+}
+
+.tight .toRight .boardFace {
+  padding: 5px calc(var(--a) + 5px) 5px 9px;
+}
+
+.tight .toLeft .boardFace {
+  padding: 5px 9px 5px calc(var(--a) + 5px);
+}
+
+.envelope {
+  flex: none;
+  margin-left: 0.3em;
+  vertical-align: -0.12em;
+  overflow: visible;
+}
+
+.board:hover,
+.board.hot,
+.board:focus-visible {
+  transform: rotate(0deg) scale(1.05);
+}
+
+.toRight .board:hover,
+.toRight .board.hot,
+.toRight .board:focus-visible {
+  transform: translateX(5px) rotate(0deg) scale(1.05);
+}
+
+.toLeft .board:hover,
+.toLeft .board.hot,
+.toLeft .board:focus-visible {
+  transform: translateX(-5px) rotate(0deg) scale(1.05);
+}
+
+.toRight .board:active,
+.toLeft .board:active {
+  transform: rotate(var(--tilt)) translateY(2px) scale(0.97);
+  transition-duration: 0.06s;
+}
+
+.board:focus {
+  outline: none;
+}
+
+/* focus: a white halo around the ink outline, readable on any background */
+.board:focus-visible {
+  filter: drop-shadow(2.5px 0 0 var(--ink)) drop-shadow(-2.5px 0 0 var(--ink))
+    drop-shadow(0 2.5px 0 var(--ink)) drop-shadow(0 -2.5px 0 var(--ink))
+    drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff)
+    drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff)
+    drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink))
+    drop-shadow(0 2px 0 var(--ink)) drop-shadow(0 -2px 0 var(--ink));
+}
+
+.board:focus-visible .boardFace {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.board.nudge {
+  animation: wag 0.8s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+@keyframes wag {
+  0%,
+  100% {
+    transform: rotate(var(--tilt));
+  }
+  25% {
+    transform: rotate(calc(var(--tilt) - 6deg)) scale(1.05);
+  }
+  55% {
+    transform: rotate(calc(var(--tilt) + 4deg)) scale(1.03);
+  }
+  80% {
+    transform: rotate(calc(var(--tilt) - 1.5deg));
+  }
+}
+
+/* ------------------------------------ bulletin board (social links) */
+
+/* A neighbourhood bulletin board on a wooden post at the street corner. The
+   post comes up from the ground point like the street-sign post used to
+   (usePoleFit places the whole thing and measures .notice); the links are
+   the tear-off tabs of the sheet pinned over the board's bottom edge. */
+.flyer {
+  --ink: #1b1511;
+  --paper: #eeeadf;
+  --card: #fbf3df;
+  --sticky: #ecd26a;
+  --cork: #c28d58;
+  --cork-dot: rgba(98, 58, 26, 0.5);
+  --cork-fleck: rgba(250, 222, 172, 0.45);
+  --toner: #2a2521;
+  --pole: #7a5a3e;
+  --pole-lit: #9a7754;
+  --pole-sh: #4f3a29;
+  --frame: #8d6a4b;
+  --frame-lit: #b08a63;
+  --k: 1;
+  --post: 84px;
+  --dx: 0px;
+  --lift: 0px;
+  --drop: 0px;
+  position: absolute;
+  /* nearer than every yard sign (those stack 1-3 by depth) */
+  z-index: 4;
+  transform: translate(-50%, calc(-100% + var(--drop)));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  isolation: isolate;
+  width: calc(var(--k) * 136px);
+  /* room for the rain cap over the board */
+  padding-top: calc(var(--k) * 9px);
+  padding-bottom: calc(var(--post) + var(--lift));
+  pointer-events: none;
+}
+
+/* the post's contact shadow on the sidewalk */
+.flyer::after {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%;
+  bottom: calc(var(--k) * -4px);
+  width: calc(var(--k) * 46px);
+  height: calc(var(--k) * 9px);
+  transform: translateX(-62%);
+  border-radius: 50%;
+  background: rgba(27, 21, 17, 0.38);
+}
+
+/* a creosoted wooden post: lit stripe, hard shadow side, a few grain
+   scratches, inked edges; it tops out behind the board */
+.flyerPole {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: calc(var(--k) * 30px);
+  bottom: 0;
+  width: calc(var(--k) * 17px);
+  transform: translateX(-50%) rotate(-0.8deg);
+  transform-origin: 50% 100%;
+  background:
+    repeating-linear-gradient(
+        180deg,
+        transparent 0 calc(var(--k) * 23px),
+        rgba(27, 21, 17, 0.5) calc(var(--k) * 23px) calc(var(--k) * 24.5px),
+        transparent calc(var(--k) * 24.5px) calc(var(--k) * 41px)
+      )
+      60% 0 / 30% 100% no-repeat,
+    linear-gradient(
+      90deg,
+      var(--pole-sh) 0 30%,
+      var(--pole) 30% 58%,
+      var(--pole-lit) 58% 74%,
+      var(--pole) 74%
+    );
+  border: 3px solid var(--ink);
+  border-top: 0;
+  border-bottom: 0;
+}
+
+/* everything on the post (what usePoleFit measures); slides aside with --dx */
+.notice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(var(--dx));
+}
+
+/* the board: speckled cork in a plain wooden frame, inked inside and out,
+   with a hard drop shadow, under a little rain cap */
+.cork {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--k) * 76px);
+  border: calc(var(--k) * 5px) solid var(--frame);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle, var(--cork-dot) 0 0.9px, transparent 1.4px) 0 0 /
+      calc(var(--k) * 6px) calc(var(--k) * 5px),
+    radial-gradient(circle, var(--cork-fleck) 0 0.8px, transparent 1.3px)
+      calc(var(--k) * 3px) calc(var(--k) * 2px) / calc(var(--k) * 7px)
+      calc(var(--k) * 6px),
+    radial-gradient(
+      ellipse at 78% 82%,
+      rgba(98, 58, 26, 0.22) 0 22%,
+      transparent 23%
+    ),
+    var(--cork);
+  box-shadow:
+    0 0 0 2.5px var(--ink),
+    inset 0 0 0 2px var(--ink),
+    inset 0 calc(var(--k) * 4px) 0 rgba(27, 21, 17, 0.2),
+    -6px 6px 0 2.5px rgba(27, 21, 17, 0.35);
+  transform: rotate(0.6deg);
+}
+
+/* the rain cap: one plank with a lit top edge, wider than the board */
+.cork::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--k) * -11px);
+  right: calc(var(--k) * -11px);
+  top: calc(var(--k) * -14px);
+  height: calc(var(--k) * 8px);
+  box-sizing: border-box;
+  border: 2.5px solid var(--ink);
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--frame-lit) 0 35%,
+    var(--frame) 35% 100%
+  );
+  box-shadow: -5px 4px 0 rgba(27, 21, 17, 0.3);
+}
+
+/* a note pinned to the cork */
+.note {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--ink);
+  border-radius: 1px;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.32);
+}
+
+/* a pushpin: a coloured head with a highlight, inked */
+.pin {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: calc(var(--k) * 2px);
+  width: calc(var(--k) * 7px);
+  height: calc(var(--k) * 7px);
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: radial-gradient(
+      circle at 35% 35%,
+      rgba(255, 255, 255, 0.75) 0 18%,
+      transparent 22%
+    ),
+    var(--pin, #d8352a);
+  box-shadow: -1.5px 1.5px 0 rgba(27, 21, 17, 0.35);
+}
+
+.scrawl {
+  display: block;
+  flex: none;
+  width: calc(var(--k) * var(--sw) * 1px);
+  height: calc(var(--k) * var(--sh) * 1px);
+  opacity: 0.85;
+}
+
+/* a yellow sticky note, top left, curling off the cork a little */
+.sticky {
+  left: calc(var(--k) * 7px);
+  top: calc(var(--k) * 7px);
+  width: calc(var(--k) * 31px);
+  height: calc(var(--k) * 31px);
+  padding-top: calc(var(--k) * 6px);
+  background: linear-gradient(
+      200deg,
+      transparent 0 78%,
+      rgba(27, 21, 17, 0.14) 78%
+    ),
+    var(--sticky);
+  transform: rotate(-7deg);
+}
+
+/* the LOST CAT notice, top right */
+.lost {
+  right: calc(var(--k) * 6px);
+  top: calc(var(--k) * 3px);
+  width: calc(var(--k) * 48px);
+  height: calc(var(--k) * 44px);
+  gap: calc(var(--k) * 1px);
+  padding-top: calc(var(--k) * 10px);
+  background: var(--card);
+  transform: rotate(5deg);
+}
+
+.lostHead {
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: calc(var(--k) * 8px);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.catDoodle {
+  display: block;
+  width: calc(var(--k) * 19px);
+  height: calc(var(--k) * 15px);
+}
+
+/* the tear-off sheet and its tabs, pinned over the board's bottom edge */
+.sheetUnit {
+  position: relative;
+  width: calc(var(--k) * 84px);
+  margin-top: calc(var(--k) * -31px);
+  transform: translateX(calc(var(--k) * -4px)) rotate(-1.6deg);
+  transform-origin: 50% 0;
+}
+
+/* the sheet: slightly crumpled photocopy paper (a crease facet, all plain
+   gradients), inked edge, hard shadow; just the cap doodle and a scrawl */
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--k) * 4px);
+  height: calc(var(--k) * 34px);
+  padding: calc(var(--k) * 8px) calc(var(--k) * 6px) calc(var(--k) * 2px);
+  background: linear-gradient(
+      112deg,
+      transparent 0 41%,
+      rgba(90, 80, 60, 0.13) 41% 42%,
+      transparent 42%
+    ),
+    linear-gradient(200deg, transparent 0 63%, rgba(90, 80, 60, 0.1) 63% 100%),
+    var(--paper);
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+  border-radius: 2px 3px 0 0;
+  box-shadow: -4px 4px 0 rgba(27, 21, 17, 0.35);
+  color: var(--toner);
+}
+
+.capDoodle {
+  display: block;
+  flex: none;
+  width: calc(var(--k) * 25px);
+  height: calc(var(--k) * 19px);
+  transform: rotate(-9deg);
+}
+
+/* the fringe: vertical hand-lettered tabs, cut apart, hanging off the sheet */
+.tabs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+}
+
+.tab,
+.torn {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.tab a {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: calc(var(--k) * 5px) 0 calc(var(--k) * 6px);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-top: 1.5px dashed rgba(27, 21, 17, 0.55);
+  border-radius: 0 0 2px 3px;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.32);
+  color: var(--ink);
+  text-decoration: none;
+  pointer-events: auto;
+  transform: rotate(var(--tilt, 0deg));
+  transform-origin: 50% 0;
+  transition: transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* neighbouring tabs share a cut, so draw only one ink line between them */
+.tab + .tab a {
+  border-left-width: 0;
+}
+
+.tabText {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: max(12px, calc(var(--k) * 12.5px));
+  line-height: 1;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* the torn-off tab: a ragged stub of paper left on the sheet */
+.torn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--k) * 7px);
+  background: var(--paper);
+  border-left: 2px solid var(--ink);
+  border-right: 2px solid var(--ink);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 55%,
+    86% 100%,
+    70% 40%,
+    52% 90%,
+    36% 35%,
+    18% 85%,
+    0 50%
+  );
+}
+
+.tab a:hover,
+.tab a:focus-visible {
+  background: #fbf8ef;
+  transform: rotate(calc(var(--tilt, 0deg) - 7deg)) translateY(-1px);
+  animation: ov-flutter 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes ov-flutter {
+  from {
+    transform: rotate(calc(var(--tilt, 0deg) - 7deg));
+  }
+  to {
+    transform: rotate(calc(var(--tilt, 0deg) + 5deg));
+  }
+}
+
+[data-paused] .tab a:hover,
+[data-paused] .tab a:focus-visible,
+[data-card-open] .tab a:hover,
+[data-card-open] .tab a:focus-visible {
+  animation: none;
+}
+
+.tab a:active {
+  transform: translateY(3px);
+  transition-duration: 0.06s;
+}
+
+.tab a:focus {
+  outline: none;
+}
+
+.tab a:focus-visible {
+  z-index: 1;
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--ink);
+}
+
+/* ----------------------------------------------------------------- mailbox */
+
+.mailbox {
+  --ink: #1b1511;
+  --k: 1;
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, -100%);
+  display: block;
+  width: calc(var(--k) * 84px);
+  isolation: isolate;
+  color: var(--ink);
+  text-decoration: none;
+  background: none;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The mailbox's cast shadow, thrown down-left by the low sun like every
+   shadow in the SVG (ink.js SUN_GROUND): the post's thin strip running out
+   from its foot into the box's block, the hull of each part's footprint and
+   its projection, worked out for the 140 x 172 drawing (post foot at x 69,
+   y 170; box 12-106 x 28-88) on the ground's foreshortening at the yard. */
+.mailbox::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: calc(var(--k) * 37.1px);
+  bottom: calc(var(--k) * -12.3px);
+  width: calc(var(--k) * 164px);
+  height: calc(var(--k) * 22px);
+  background: rgba(27, 21, 17, 0.56);
+  clip-path: polygon(
+    99.8% 12.7%,
+    93.5% 12.7%,
+    66.7% 23.6%,
+    66.7% 1.8%,
+    32.3% 1.8%,
+    0.5% 15%,
+    0.5% 98.2%,
+    34.9% 98.2%,
+    66.7% 85%,
+    66.7% 52%,
+    99.8% 38.6%
+  );
+  pointer-events: none;
+}
+
+/* and a hard contact blob where the post goes into the ground */
+.mailbox::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 49.3%;
+  bottom: calc(var(--k) * -1.4px);
+  width: calc(var(--k) * 17px);
+  height: calc(var(--k) * 5px);
+  transform: translateX(-55%);
+  border-radius: 50%;
+  background: rgba(27, 21, 17, 0.7);
+  pointer-events: none;
+}
+
+.mailbox > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.flag {
+  transform-box: view-box;
+  transform-origin: 30.5px 78px;
+  transform: rotate(90deg);
+  transition: transform 0.32s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.letter {
+  transform-box: view-box;
+  transform-origin: 69px 70px;
+  transform: translateY(16px);
+  transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+/* (beats global.css's a:hover tint) */
+.mailbox:hover,
+.board:hover {
+  background: none;
+}
+
+.mailbox:hover .flag,
+.mailbox:focus-visible .flag {
+  transform: rotate(0deg);
+}
+
+.mailbox:hover .letter,
+.mailbox:focus-visible .letter {
+  transform: translateY(-30px) rotate(-8deg);
+}
+
+.mailbox:active > svg {
+  transform: translateY(2px) scale(0.97);
+}
+
+.mailbox:focus {
+  outline: none;
+}
+
+.mailbox:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.mailbox:focus-visible > svg {
+  border-radius: 14px;
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 9px var(--ink);
+}
+
+/* "Say hi!" speech bubble, out on the lawn side of the box (away from the
+   road and the yard signs) and clear of the raised flag: a hand-inked scrap
+   of cream paper with a heavier brush edge on its shadow side, marker
+   lettering, a small envelope, and a tail that points at the box. */
+.mailLabel {
+  --paper: #fbf3df;
+  position: absolute;
+  right: calc(100% + var(--k) * 12px);
+  top: 2%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.28em 0.6em 0.32em 0.55em;
+  background: var(--paper);
+  border-style: solid;
+  border-color: var(--ink);
+  border-width: 2px 2.5px 3.5px 3px;
+  border-radius: 46% 40% 44% 38% / 58% 52% 62% 50%;
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.42);
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-weight: 400;
+  font-size: max(13px, calc(var(--k) * 16px));
+  line-height: 1.1;
+  color: var(--ink);
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(8px) rotate(-3deg) scale(0.9);
+  transform-origin: 100% 80%;
+  transition:
+    opacity 0.15s,
+    transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+  pointer-events: none;
+}
+
+.mailLabel .envelope {
+  width: 0.95em;
+  height: 0.95em;
+  margin: 0;
+}
+
+/* the tail: an inked wedge from the bubble's lower right toward the box,
+   with a paper wedge inside it hiding the join */
+.mailLabel::before,
+.mailLabel::after {
+  content: '';
+  position: absolute;
+  top: 58%;
+  pointer-events: none;
+}
+
+.mailLabel::before {
+  left: calc(100% - 7px);
+  width: calc(var(--k) * 17px + 6px);
+  height: calc(var(--k) * 15px + 6px);
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 72%, 0 62%);
+}
+
+.mailLabel::after {
+  left: calc(100% - 9px);
+  width: calc(var(--k) * 17px);
+  height: calc(var(--k) * 15px);
+  margin-top: 3px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 92% 62%, 0 46%);
+}
+
+.mailbox:hover .mailLabel,
+.mailbox:focus-visible .mailLabel {
+  opacity: 1;
+  transform: rotate(-3deg);
+}
+
+/* touch screens can't hover, so the bubble is always out */
+@media (hover: none) {
+  .mailLabel {
+    opacity: 1;
+    transform: rotate(-3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signBoard,
+  .board,
+  .flag,
+  .letter,
+  .mailLabel,
+  .tab a {
+    transition: none;
+  }
+
+  .tab a:hover,
+  .tab a:focus-visible {
+    animation: none;
+  }
+
+  .sign.nudge .signBoard,
+  .board.nudge {
+    animation: none;
+  }
+}
+
+/* phones: a shorter board (just the LOST CAT notice over the sheet), so it
+   can sit over Mike's head and still stay under the intro and the sun /
+   moon button */
+@media (max-width: 480px) {
+  .cork {
+    height: calc(var(--k) * 66px);
+  }
+
+  .sticky {
+    display: none;
+  }
+
+  .lost {
+    right: calc(var(--k) * 14px);
+    top: calc(var(--k) * 2px);
+    height: calc(var(--k) * 36px);
+    padding-top: calc(var(--k) * 9px);
+  }
+
+  .lost .scrawl {
+    display: none;
+  }
+
+  .sheetUnit {
+    margin-top: calc(var(--k) * -24px);
+  }
+
+  .sheet {
+    height: calc(var(--k) * 29px);
+    padding-top: calc(var(--k) * 7px);
+  }
+
+  .tab a {
+    padding: calc(var(--k) * 3px) 0 calc(var(--k) * 4px);
+  }
+}
+
+/* ------------------------------------------------------------------- night */
+
+/* After dark (html[data-night], see night.js) the HTML props go moonlit:
+   plain colour overrides, no filters on anything big. Surfaces turn a bit
+   cooler and darker, the paper stays light enough that ink text keeps well
+   over AA contrast, and the warm accents (tape, the cap, the flag) stay
+   warm. The intro cloud (CloudPanel.js) and the cards (SectionCard.js) use
+   the n* hooks below on their SVG paths. */
+
+/* the intro cloud: moonlit grey-blue cream with a cool violet shade */
+:global(html[data-night]) .nCloud {
+  fill: #e1e0e8;
+}
+
+:global(html[data-night]) .nCloudShade {
+  fill: #7f80a8;
+}
+
+/* the cards: cooler paper, the mustard band in lamplight */
+:global(html[data-night]) .nPaper {
+  fill: #ebe6d9;
+}
+
+:global(html[data-night]) .nBand {
+  fill: #c99434;
+}
+
+/* yard signs and the fingerpost: plywood in shadow, the cream paint field
+   moonlit (sign letters are made legible against day paint at 5.5:1, which
+   keeps them above 4.5:1 here) */
+:global(html[data-night]) .nPly {
+  fill: #98815f;
+}
+
+:global(html[data-night]) .nPlyGrain {
+  fill: #5e4a33;
+}
+
+:global(html[data-night]) .nPaint {
+  fill: #e0dbcc;
+}
+
+:global(html[data-night]) .boardFace {
+  background-color: #98815f;
+}
+
+:global(html[data-night]) .boardFace::before {
+  background-color: #e0dbcc;
+}
+
+:global(html[data-night]) .sign,
+:global(html[data-night]) .signpost {
+  --wood: #6f5640;
+  --wood-shade: #45362a;
+}
+
+/* the bulletin board: cool paper, darker cork and wood, a moonlit edge */
+:global(html[data-night]) .flyer {
+  --paper: #dcdcd8;
+  --card: #e2ded3;
+  --sticky: #cfc283;
+  --cork: #8f6a4f;
+  --cork-dot: rgba(48, 30, 18, 0.55);
+  --cork-fleck: rgba(205, 196, 200, 0.3);
+  --pole: #5b4433;
+  --pole-lit: #8d8aa0;
+  --pole-sh: #33271e;
+  --frame: #67503d;
+  --frame-lit: #8f8ba0;
+}
+
+:global(html[data-night]) .tab a:hover,
+:global(html[data-night]) .tab a:focus-visible {
+  background: #ecebe6;
+}
+
+/* the mailbox: a small drawing, so a cheap tone-down is fine here */
+:global(html[data-night]) .mailbox > svg {
+  filter: brightness(0.8) saturate(0.85);
+}
+
+:global(html[data-night]) .mailLabel {
+  --paper: #e6e3da;
+}

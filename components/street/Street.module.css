@@ -1,0 +1,1112 @@
+.street {
+  /* palette.js: INK, PAPER, SIGNAL, ACID, MUSTARD; title teal is its own */
+  --ink: #1b1511;
+  --paper: #fbf3df;
+  --card-paper: #f2e7cc;
+  --signal: #d8352a;
+  --marker: rgba(63, 176, 164, 0.38);
+  --link-line: #2a9286;
+  --link-hover: rgba(197, 212, 58, 0.55);
+  --title-cream: #f4ead2;
+  --title-teal: #3fb0a4;
+  --mustard: #d7a23c;
+  --type: 'Courier Prime', var(--font-mono);
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden;
+  /* clip, not a scroll container: focusing a sign near the edge mustn't
+     scroll the whole street sideways */
+  overflow: clip;
+  /* Until the scene has measured the window (and with JS off) a CSS sketch of
+     its first frame stands in: sky down to the horizon, lawns, and a street
+     receding to the vanishing point. --hz is the horizon (geometry.js: hy/1000)
+     and --rw the asphalt's half-width at the bottom edge, stepped by aspect. */
+  --hz: 63%;
+  --rw: 38%;
+  isolation: isolate;
+  background: linear-gradient(
+    #4eaac6 0,
+    #a3d0c6 calc(var(--hz) * 0.55),
+    #f1d9a2 var(--hz),
+    #a2a748 var(--hz),
+    #a2a748 100%
+  );
+  color: var(--ink);
+  font-family: var(--type);
+}
+
+/* sidewalks, then asphalt, both behind the scene */
+.street::before,
+.street::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+
+.street::before {
+  background: #d6c9ab;
+  clip-path: polygon(
+    50% var(--hz),
+    calc(50% + var(--rw) * 1.6) 100%,
+    calc(50% - var(--rw) * 1.6) 100%
+  );
+}
+
+.street::after {
+  background: #6a635b;
+  clip-path: polygon(
+    50% var(--hz),
+    calc(50% + var(--rw)) 100%,
+    calc(50% - var(--rw)) 100%
+  );
+}
+
+@media (min-aspect-ratio: 7/10) {
+  .street {
+    --hz: 58.5%;
+    --rw: 30%;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) {
+  .street {
+    --hz: 54.5%;
+    --rw: 28.5%;
+  }
+}
+
+@media (min-aspect-ratio: 13/10) {
+  .street {
+    --hz: 51%;
+    --rw: 29.5%;
+  }
+}
+
+@media (min-aspect-ratio: 8/5) {
+  .street {
+    --hz: 49%;
+    --rw: 28%;
+  }
+}
+
+@media (min-aspect-ratio: 2/1) {
+  .street {
+    --rw: 22%;
+  }
+}
+
+/* Text links (the props on the street style their own): ink text with a
+   teal marker line under it. Hover swipes an acid highlighter over the
+   word; keyboard focus adds a solid ink ring. */
+.cloudContent a,
+.cardBody a,
+.footer a,
+.noscript a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--link-line);
+  border-radius: 2px;
+}
+
+@media (hover: hover) {
+  .cloudContent a:hover,
+  .cardBody a:hover,
+  .footer a:hover,
+  .noscript a:hover {
+    background-color: var(--link-hover);
+  }
+}
+
+.cloudContent a:focus,
+.cardBody a:focus,
+.footer a:focus,
+.noscript a:focus {
+  outline: none;
+}
+
+.cloudContent a:focus-visible,
+.cardBody a:focus-visible,
+.footer a:focus-visible,
+.noscript a:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+  background-color: var(--link-hover);
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: streetSceneIn 0.4s ease-out backwards;
+}
+
+/* while the scene is still drawing its later passes (Scene.js) it stays
+   hidden, its fade-in held at the start */
+.scene[data-pending] {
+  visibility: hidden;
+  animation-play-state: paused;
+}
+
+/* the scene mounts once it knows the window size, already at its final
+   layout. (Fill backwards only: once played it's gone, not held forever.) */
+@keyframes streetSceneIn {
+  from {
+    opacity: 0;
+  }
+}
+
+/* One static print-grain tile over the whole picture (a tiny SVG data URI,
+   rasterised once; no filters). Under the cards, over everything else. */
+.grain {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.55;
+  background-size: 160px 160px;
+}
+
+/* --------------------------------------------------------- title + intro */
+
+.intro {
+  position: absolute;
+  z-index: 3;
+  top: clamp(10px, 3vh, 40px);
+  left: clamp(8px, 3vw, 52px);
+  width: min(600px, calc(100% - 16px));
+  /* it's the page's <main>: undo global.css's article-page main padding */
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Poster lettering: cream "Mike" and teal "Fix" with a fat ink outline,
+   a misregistered mustard print block and then an ink drop, all tilted. */
+.title {
+  display: inline-block;
+  font-family: 'Knewave', var(--font-display);
+  font-weight: 400;
+  font-size: clamp(44px, min(12vh - 20px, 21vw), 116px);
+  line-height: 0.96;
+  color: var(--title-cream);
+  margin: 0 0 clamp(0px, 0.4vh, 6px) clamp(10px, 1.4vw, 22px);
+  letter-spacing: 0.01em;
+  -webkit-text-stroke: 0.075em var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    0.07em 0.07em 0 var(--mustard),
+    0.094em 0.104em 0 var(--ink);
+  transform: rotate(-2.5deg);
+  transform-origin: 0 100%;
+  animation: titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+.title span {
+  display: inline-block;
+}
+
+/* the second word: bright teal, set a touch low and off-kilter */
+.title span + span {
+  color: var(--title-teal);
+  transform: translateY(0.04em) rotate(2deg);
+}
+
+@keyframes titleIn {
+  from {
+    opacity: 0;
+    transform: rotate(-6deg) translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-2.5deg);
+  }
+}
+
+/* CloudPanel reads this padding back and draws its flat cream text field,
+   puff row and belly around it (the belly needs >= 29px under the text). */
+.cloud {
+  position: relative;
+  padding: clamp(31px, 4vh, 44px) clamp(30px, 3vw, 46px)
+    clamp(37px, 4.6vh, 50px);
+  font-size: clamp(14px, 1.9vh, 17px);
+  line-height: 1.55;
+}
+
+.cloudSvg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cloudContent {
+  position: relative;
+}
+
+.cloudContent p {
+  margin: 0 0 0.6em;
+  line-height: inherit;
+}
+
+.cloudContent p:last-child {
+  margin-bottom: 0;
+}
+
+/* in the cloud, links get a felt-tip marker band under the word too */
+.cloudContent a {
+  text-decoration: none;
+  background-image: linear-gradient(
+    transparent 64%,
+    var(--marker) 64%,
+    var(--marker) 90%,
+    transparent 90%
+  );
+  border-bottom: 2px solid var(--link-line);
+  border-radius: 0;
+}
+
+@media (hover: hover) {
+  .cloudContent a:hover {
+    background-image: linear-gradient(
+      transparent 64%,
+      var(--marker) 64%,
+      var(--marker) 90%,
+      transparent 90%
+    );
+  }
+}
+
+/* JavaScript off: everything behind the signs, as a scrolling paper panel
+   under the intro cloud */
+.noscript {
+  position: relative;
+  max-height: 50vh;
+  overflow: auto;
+  margin: clamp(4px, 1vh, 12px) 8px 0;
+  padding: 12px 18px 16px;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  border-radius: 4px 7px 3px 6px;
+  box-shadow: -6px 5px 0 rgba(27, 21, 17, 0.45);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.noscript h2 {
+  margin: 14px 0 6px;
+  font-family: 'Knewave', var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.noscript ul {
+  margin: 0;
+  padding-left: 1.3em;
+  list-style: square;
+}
+
+.noscript li {
+  margin: 0 0 5px;
+}
+
+.noscript p {
+  margin: 8px 0 0;
+}
+
+.noscript .noscriptLinks {
+  margin: 0;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+/* --------------------------------------------------------------- overlays */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+  z-index: 2;
+}
+
+.overlay.ready {
+  opacity: 1;
+}
+
+.signs,
+.contact {
+  display: contents;
+}
+
+/* ------------------------------------------------------------------ cards */
+
+.cardLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: rgba(27, 21, 17, 0.45);
+  animation: fadeIn 0.16s ease both;
+}
+
+.cardLayer[hidden] {
+  display: none;
+}
+
+/* A zine page: SectionCard draws the torn paper, the halftone mustard header
+   band and their brush ink in .cardBg behind the HTML. */
+.card {
+  --card: #d8352a;
+  --ox: 0px;
+  --oy: 24px;
+  --s0: 0.86;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 100%);
+  max-height: min(82vh, 780px);
+  color: var(--ink);
+  filter: drop-shadow(-7px 6px 0 rgba(27, 21, 17, 0.45));
+  animation: grow 0.46s both;
+}
+
+.cardBg {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* a strip of masking tape over the top-right corner */
+.tape {
+  position: absolute;
+  z-index: 2;
+  right: -12px;
+  top: -6px;
+  width: 78px;
+  height: 24px;
+  background: rgba(236, 224, 190, 0.86);
+  border-left: 2px dashed rgba(27, 21, 17, 0.22);
+  border-right: 2px dashed rgba(27, 21, 17, 0.22);
+  transform: rotate(32deg);
+  pointer-events: none;
+}
+
+/* grows out of the sign that opened it (--ox/--oy), or pops in place */
+@keyframes grow {
+  0% {
+    opacity: 0;
+    transform: translate(var(--ox), var(--oy)) scale(var(--s0));
+    animation-timing-function: cubic-bezier(0.25, 0.7, 0.35, 1);
+  }
+  18% {
+    opacity: 1;
+  }
+  72% {
+    transform: translate(0, 0) scale(1.025);
+    animation-timing-function: ease-in-out;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.cardHead {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: 18px 24px 16px 26px;
+}
+
+.cardHead h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: 'Knewave', var(--font-display);
+  font-weight: 400;
+  font-size: clamp(25px, 3.3vh, 33px);
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+  color: var(--title-cream);
+  -webkit-text-stroke: 0.13em var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0.06em 0.07em 0 var(--ink);
+  text-wrap: balance;
+}
+
+.cardHead h2:focus {
+  outline: none;
+}
+
+/* the stencilled house number, like the one on the house */
+.plate {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 32px;
+  padding: 1px 7px 0;
+  box-sizing: border-box;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 3px 5px 2px 4px;
+  box-shadow: -3px 3px 0 var(--ink);
+  font-family: 'Overpass', 'Arial Black', sans-serif;
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1;
+  transform: rotate(-4deg);
+}
+
+.close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 50% 46% 52% 48%;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: -3px 3px 0 var(--ink);
+  transition:
+    transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1),
+    box-shadow 0.2s ease,
+    background-color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.close svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+
+@media (hover: hover) {
+  .close:hover {
+    background: #e6efa4;
+    transform: rotate(90deg) scale(1.06);
+    box-shadow: -4px 4px 0 var(--ink);
+  }
+}
+
+.close:active {
+  transform: translate(-2px, 3px) rotate(90deg) scale(0.96);
+  box-shadow: 0 0 0 var(--ink);
+  transition-duration: 0.06s;
+}
+
+.close:focus {
+  outline: none;
+}
+
+.close:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow:
+    -3px 3px 0 var(--ink),
+    0 0 0 8px var(--ink);
+}
+
+/* The list, set in Courier Prime on the paper. Kept inset from the card's
+   edge so its scroll shadows never paint over the torn edge. */
+.cardBody {
+  position: relative;
+  z-index: 1;
+  margin: 0 12px 12px;
+  padding: 22px 16px 16px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--type);
+  font-size: 16px;
+  line-height: 1.5;
+  /* scroll shadows: only show when there's more to scroll to */
+  background:
+    linear-gradient(var(--card-paper) 30%, rgba(242, 231, 204, 0)) center top /
+      100% 36px no-repeat local,
+    linear-gradient(rgba(242, 231, 204, 0), var(--card-paper) 70%) center bottom /
+      100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(27, 21, 17, 0.22), transparent)
+      center top / 100% 12px no-repeat scroll,
+    radial-gradient(
+        farthest-side at 50% 100%,
+        rgba(27, 21, 17, 0.22),
+        transparent
+      )
+      center bottom / 100% 12px no-repeat scroll;
+}
+
+.cardBody ul {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cardBody li {
+  position: relative;
+  margin: 0;
+  padding-left: 28px;
+}
+
+/* little inked squares for bullets, each knocked a bit crooked */
+.cardBody li::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 0.5em;
+  width: 7px;
+  height: 7px;
+  background: var(--ink);
+  transform: rotate(-8deg);
+}
+
+.cardBody li:nth-child(2n)::before {
+  transform: rotate(6deg) scale(0.9);
+}
+
+.cardBody a {
+  font-weight: 700;
+  text-decoration-thickness: 2.5px;
+}
+
+/* Bigger tap targets with nothing moving: inline padding doesn't change the
+   line boxes (the negative margin cancels it sideways), and the hover tint is
+   clipped back to the text. Item pitch is ~35px, so neighbours don't meet. */
+.cardBody li a,
+.footer a {
+  padding: 7px 4px;
+  margin: 0 -4px;
+  background-clip: content-box;
+}
+
+.cardBody li a:focus-visible,
+.footer a:focus-visible {
+  outline-offset: 0;
+}
+
+.cardBody p {
+  margin: 1.1em 0 0;
+  line-height: 1.5;
+}
+
+.cardBody > div > p:first-child {
+  margin-top: 0;
+}
+
+.cardBody :global(.small) {
+  font-size: 0.88em;
+}
+
+/* Talk / Podcast badges, as acid-green stickers slapped on a bit crooked */
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px 0;
+  background-color: #c5d43a;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  box-shadow: -2px 2px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--type);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+
+/* the List's "More…" expander, as a torn paper tab */
+.cardBody li:has(> .more) {
+  padding-left: 0;
+  margin-top: 4px;
+}
+
+.cardBody li:has(> .more)::before {
+  content: none;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 18px 6px 16px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 3px 6px 2px 5px;
+  box-shadow: -3px 3px 0 var(--ink);
+  color: var(--ink);
+  font-family: var(--type);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transform: rotate(-1deg);
+  transition:
+    transform 0.2s cubic-bezier(0.3, 1.7, 0.5, 1),
+    box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* a drawn chevron, so screen readers don't announce a glyph */
+.more::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border-right: 3px solid var(--signal);
+  border-bottom: 3px solid var(--signal);
+  transform: rotate(45deg);
+}
+
+.more:hover {
+  transform: translateY(-2px) rotate(-2deg);
+  box-shadow: -4px 5px 0 var(--ink);
+}
+
+.more:active {
+  transform: translate(-2px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+  transition-duration: 0.06s;
+}
+
+.more:focus {
+  outline: none;
+}
+
+.more:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  box-shadow:
+    -3px 3px 0 var(--ink),
+    0 0 0 8px var(--ink);
+}
+
+/* ----------------------------------------------------------------- footer */
+
+.footer {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 8px;
+  max-width: calc(100% - 24px);
+  padding: 2px 12px 3px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: -3px 3px 0 rgba(27, 21, 17, 0.45);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+/* "Pause motion" toggle: a little round button at the end of the footer
+   (wide screens show just the icon; phones give it its own line) */
+.motion {
+  white-space: nowrap;
+}
+
+.pause {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  /* sits in the text line without making it taller */
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 24px target around the 20px badge */
+.pause::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+}
+
+.pause svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+  fill: var(--ink);
+}
+
+.pause[aria-pressed='true'] svg {
+  background: var(--ink);
+  fill: var(--paper);
+}
+
+@media (hover: hover) {
+  .pause:hover svg {
+    background: var(--link-hover);
+  }
+
+  .pause[aria-pressed='true']:hover svg {
+    background: var(--ink);
+  }
+}
+
+.pause:focus {
+  outline: none;
+}
+
+.pause:focus-visible svg {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* the label is for screen readers on wide screens, visible on phones */
+.pauseText {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------- phones */
+
+@media (max-width: 640px) {
+  /* poster size as in the phone frame: the long intro copy needs the sky */
+  .title {
+    font-size: clamp(44px, min(12vh - 20px, 16.5vw), 64px);
+  }
+
+  .cloud {
+    padding: clamp(26px, 4vh, 36px) 26px clamp(31px, 4.6vh, 42px);
+    font-size: clamp(13px, 1.8vh, 15px);
+  }
+
+  .cardLayer {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .card {
+    width: 100%;
+    max-height: 86vh;
+    max-height: 86svh;
+    filter: drop-shadow(0 -5px 0 rgba(27, 21, 17, 0.3));
+    animation: slideUp 0.38s cubic-bezier(0.2, 1.15, 0.4, 1) both;
+  }
+
+  /* grab handle */
+  .card::before {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 9px;
+    left: 50%;
+    width: 44px;
+    height: 5px;
+    margin-left: -22px;
+    border-radius: 3px;
+    background: rgba(27, 21, 17, 0.4);
+  }
+
+  .tape {
+    right: auto;
+    left: 26px;
+    top: -9px;
+    width: 58px;
+    height: 20px;
+    transform: rotate(-7deg);
+  }
+
+  .cardHead {
+    min-height: 0;
+    padding: 24px 18px 14px 20px;
+    gap: 10px;
+  }
+
+  .cardHead h2 {
+    font-size: 25px;
+  }
+
+  .plate {
+    min-width: 38px;
+    height: 29px;
+    font-size: 15px;
+  }
+
+  .cardBody {
+    margin: 0 8px;
+    padding: 20px 14px calc(26px + env(safe-area-inset-bottom)) 12px;
+    font-size: 15px;
+  }
+
+  /* short lines in the corner, clear of Mike's sneakers */
+  .footer {
+    right: 4px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: none;
+    padding: 3px 6px 4px;
+    border-width: 1.5px;
+    border-radius: 10px 12px 9px 11px;
+    /* the typewriter face is wide: squeezed a touch to keep the corner
+       footprint it had, clear of Mike's sneakers */
+    font-size: 10px;
+    letter-spacing: -0.03em;
+    line-height: 1.45;
+  }
+
+  /* (and a hair more on the narrowest phones, where Mike stands closest) */
+  @media (max-width: 380px) {
+    .footer {
+      padding-right: 5px;
+      padding-left: 5px;
+      letter-spacing: -0.045em;
+    }
+  }
+
+  .footer > span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  .footer > .sep,
+  .motion > .sep,
+  .by {
+    display: none;
+  }
+
+  .footer > .motion {
+    margin-top: 3px;
+  }
+
+  .pause {
+    margin: 0;
+  }
+
+  .pauseText {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* forced colours drop the cartoon fill, so the outline and drop would bury
+   the letters: plain system text instead */
+@media (forced-colors: active) {
+  .title,
+  .cardHead h2 {
+    -webkit-text-stroke: 0;
+    text-shadow: none;
+  }
+
+  .card {
+    border: 2px solid CanvasText;
+    background: Canvas;
+  }
+}
+
+/* Pause the scene while a card is open, or when asked to. (The drawings
+   never set the animation shorthand inline, so this always wins.) */
+.street[data-card-open] .scene *,
+.street[data-paused] .scene * {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* nothing moves anyway */
+  .footer > .motion {
+    display: none;
+  }
+
+  .scene,
+  .title,
+  .card,
+  .cardLayer {
+    animation: none;
+  }
+
+  .close,
+  .more {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------- sun / moon button */
+
+/* A real button laid exactly over the drawn sun (by night the moon), so the
+   picture stays aria-hidden. Hover draws a dashed ink ring that slowly turns
+   round the disc; keyboard focus a solid ink-and-cream ring that reads on
+   the day sky and the night sky alike. */
+.sunButton {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sunButton::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 3px dashed var(--ink);
+  box-shadow:
+    0 0 0 2px rgba(251, 243, 223, 0.7),
+    inset 0 0 0 2px rgba(251, 243, 223, 0.7);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+@media (hover: hover) {
+  .sunButton:hover::before {
+    opacity: 1;
+    animation: sunRing 9s linear infinite;
+  }
+}
+
+.sunButton:focus {
+  outline: none;
+}
+
+.sunButton:focus-visible::before {
+  opacity: 1;
+  border-style: solid;
+  animation: none;
+}
+
+@keyframes sunRing {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+:global(html[data-night]) .sunButton::before {
+  border-color: var(--paper);
+  box-shadow:
+    0 0 0 2px rgba(27, 21, 17, 0.75),
+    inset 0 0 0 2px rgba(27, 21, 17, 0.75);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sunButton::before {
+    transition: none;
+  }
+
+  .sunButton:hover::before {
+    animation: none;
+  }
+}
+
+.street[data-paused] .sunButton::before,
+.street[data-card-open] .sunButton::before {
+  animation-play-state: paused;
+}
+
+/* ------------------------------------------------------------------ night */
+
+/* The placeholder sketch at night (html[data-night] is set before the first
+   paint by pages/_document.js), so a night visitor never sees a day flash. */
+:global(html[data-night]) .street {
+  background: linear-gradient(
+    #0c1131 0,
+    #272c62 calc(var(--hz) * 0.55),
+    #3f6077 var(--hz),
+    #2e3a3a var(--hz),
+    #2e3a3a 100%
+  );
+}
+
+:global(html[data-night]) .street::before {
+  background: #4b5574;
+}
+
+:global(html[data-night]) .street::after {
+  background: #262b40;
+}
+
+:global(html[data-night]) .grain {
+  opacity: 0.35;
+}
+
+/* Night: the title and footer pill go moonlit (cooler, a touch darker paper)
+   so they don't glow like stickers on the navy scene; teal "Fix" stays. */
+:global(html[data-night]) .title {
+  --title-cream: #e9e3d2;
+}
+
+:global(html[data-night]) .footer {
+  --paper: #dcdcd8;
+  box-shadow:
+    inset 1px 1px 0 rgba(196, 214, 240, 0.7),
+    -3px 3px 0 rgba(8, 10, 28, 0.6);
+}
