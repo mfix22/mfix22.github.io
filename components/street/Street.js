@@ -775,33 +775,26 @@ export function Street({ markdoc }) {
         )
       })}
 
+      {/* the copyright and the links are on the bulletin board; the footer
+          is just the pause button, floating in the corner */}
       <footer ref={footerRef} className={styles.footer}>
         <span className={styles.copy}>© 2016–{year} Mike Fix</span>
-        <span className={styles.sep}> · </span>
-        <span className={styles.links}>
-          <Link href="https://github.com/mfix22/mikefix.me">Open-source</Link> ·{' '}
-          <span className={styles.by}>powered by </span>
-          <Link href="https://markdoc.dev">Markdoc</Link>
-        </span>
         {canPause && (
-          <span className={styles.motion}>
-            <span className={styles.sep}> · </span>
-            <button
-              type="button"
-              className={styles.pause}
-              aria-pressed={paused}
-              onClick={togglePause}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                {paused ? (
-                  <path d="M7,5 L15,10 L7,15 Z" />
-                ) : (
-                  <path d="M6,5 H9 V15 H6 Z M11,5 H14 V15 H11 Z" />
-                )}
-              </svg>
-              <span className={styles.pauseText}>Pause motion</span>
-            </button>
-          </span>
+          <button
+            type="button"
+            className={styles.pause}
+            aria-pressed={paused}
+            onClick={togglePause}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              {paused ? (
+                <path d="M7,5 L15,10 L7,15 Z" />
+              ) : (
+                <path d="M6,5 H9 V15 H6 Z M11,5 H14 V15 H11 Z" />
+              )}
+            </svg>
+            <span className={styles.pauseText}>Pause motion</span>
+          </button>
         )}
       </footer>
     </div>

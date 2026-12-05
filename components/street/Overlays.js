@@ -519,7 +519,7 @@ export function YardSign({
 //    them into the space beside him (`avail`, with a tighter type size below
 //    TIGHT). With `sideFirst` it slides aside first when that clears him.
 //    Other props (`obstacles`) are cleared the same way, one-directionally.
-//  - Vertically its foot stays on screen and off the footer pill (`floor`),
+//  - Vertically its foot stays on screen and off the pause button (`floor`),
 //    and it never reaches up under the intro (title + cloud, plus a 10px
 //    gap): it shortens the post (down to a stub), then drops the whole
 //    cluster down the lawn (`drop`, as far as the floor), and only then
@@ -698,7 +698,7 @@ function usePoleFit(
       }
 
       // The foot stays on screen and off the footer (a pole standing behind
-      // the footer pill gets moved up the lawn: a negative drop).
+      // the pause button gets moved up the lawn: a negative drop).
       let floor = H - 8
       if (
         footer &&
@@ -977,6 +977,8 @@ function Scribble({ rows, className }) {
 // Placed exactly like the street-name sign it replaced (layout.streetSign +
 // usePoleFit, which measures the [data-fit-body] block).
 const TORN_STUBS = 1
+const SOURCE = 'https://github.com/mfix22/mikefix.me'
+const MARKDOC = 'https://markdoc.dev'
 
 export function PoleFlyer({
   at,
@@ -1036,12 +1038,23 @@ export function PoleFlyer({
     >
       <span className={styles.flyerPole} aria-hidden="true" />
       <div className={styles.notice} data-fit-body="">
-        <div className={styles.cork} aria-hidden="true">
+        <div className={styles.cork}>
+          {/* a sticky note with the site's credits, in tiny print */}
           <span className={cx(styles.note, styles.sticky)}>
-            <span className={styles.pin} style={{ '--pin': '#d8352a' }} />
-            <Scribble className={styles.scrawl} rows={[18, 22, 14, 20]} />
+            <span
+              className={styles.pin}
+              style={{ '--pin': '#d8352a' }}
+              aria-hidden="true"
+            />
+            <a className={styles.stickyLink} href={SOURCE}>
+              Open-source
+            </a>
+            <span className={styles.stickyBy}>powered by</span>
+            <a className={styles.stickyLink} href={MARKDOC}>
+              Markdoc
+            </a>
           </span>
-          <span className={cx(styles.note, styles.lost)}>
+          <span className={cx(styles.note, styles.lost)} aria-hidden="true">
             <span className={styles.pin} style={{ '--pin': '#3fb0a4' }} />
             <span className={styles.lostHead}>Lost cat</span>
             <CatDoodle />

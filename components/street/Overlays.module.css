@@ -737,7 +737,8 @@
   top: calc(var(--k) * 7px);
   width: calc(var(--k) * 31px);
   height: calc(var(--k) * 31px);
-  padding-top: calc(var(--k) * 6px);
+  padding-top: calc(var(--k) * 8px);
+  gap: calc(var(--k) * 0.6px);
   background: linear-gradient(
       200deg,
       transparent 0 78%,
@@ -745,6 +746,52 @@
     ),
     var(--sticky);
   transform: rotate(-7deg);
+}
+
+/* the credits on the sticky note: two tiny links in marker */
+.stickyLink,
+.stickyBy {
+  position: relative;
+  font-family: 'Permanent Marker', 'Knewave', cursive;
+  font-size: calc(var(--k) * 4.4px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.stickyBy {
+  font-size: calc(var(--k) * 3.4px);
+  opacity: 0.75;
+}
+
+.stickyLink {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 1px;
+}
+
+/* a bigger target than the tiny print */
+.stickyLink::after {
+  content: '';
+  position: absolute;
+  inset: -3px -2px;
+}
+
+.stickyLink:focus {
+  outline: none;
+}
+
+.stickyLink:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  border-radius: 1px;
+}
+
+@media (hover: hover) {
+  .stickyLink:hover {
+    text-decoration-thickness: 2px;
+  }
 }
 
 /* the LOST CAT notice, top right */
@@ -1178,7 +1225,19 @@
   }
 
   .sticky {
-    display: none;
+    left: calc(var(--k) * 4px);
+    top: calc(var(--k) * 6px);
+    width: calc(var(--k) * 28px);
+    height: calc(var(--k) * 28px);
+    padding-top: calc(var(--k) * 8px);
+  }
+
+  .stickyLink {
+    font-size: calc(var(--k) * 4px);
+  }
+
+  .stickyBy {
+    font-size: calc(var(--k) * 3.1px);
   }
 
   .lost {
