@@ -1069,3 +1069,61 @@
 :global(html[data-night]) .footer {
   --paper: #dcdcd8;
 }
+
+/* Where the browser won't open the coffee map by itself after Mike's sip
+   (Safari, popup blockers), a note by his cup carries the link instead: a
+   paper scrap in ink, like the plates and close buttons. */
+.coffeeNote {
+  position: absolute;
+  z-index: 3;
+  white-space: nowrap;
+  padding: 7px 11px 6px;
+  background: var(--paper);
+  border: 2.5px solid var(--ink);
+  border-radius: 4px 7px 3px 6px;
+  box-shadow: -3px 3px 0 var(--ink);
+  color: var(--ink);
+  font-family: 'Overpass', 'Arial Black', sans-serif;
+  font-weight: 800;
+  font-size: 14px;
+  line-height: 1.25;
+  text-decoration: none;
+  pointer-events: auto;
+  transform: rotate(-3deg);
+  transform-origin: right center;
+  animation: coffeeNoteIn 0.35s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.coffeeNote:hover {
+  background: var(--link-hover);
+}
+
+.coffeeNote:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@keyframes coffeeNoteIn {
+  from {
+    opacity: 0;
+    transform: rotate(-3deg) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coffeeNote {
+    animation: none;
+  }
+}
+
+.srOnly {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

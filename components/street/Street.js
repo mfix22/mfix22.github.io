@@ -143,6 +143,9 @@ function lampsInFront(layout, house, scale) {
 // the whole walk cycle and the peace sign) plus a little breathing room.
 const MIKE_PAD = 4
 
+// how long Mike's sip lasts (ms); the coffee link opens when it's over
+const SIP_MS = 2600
+
 function mikeBox(layout, scale) {
   const { x, y, height, box } = layout.mike
   return {
@@ -642,25 +645,56 @@ export function Street({ markdoc }) {
   }, [paused])
 
   // Click Mike and he throws a peace sign; click his coffee cup (Mike.js
-  // marks it .mk-cup) and he takes a sip instead, and the frontmatter's
-  // `coffee` link (where to get coffee with him) opens in a new tab. Either
-  // lasts a moment.
+  // marks it .mk-cup) and he takes a sip instead. Once the sip is over, the
+  // frontmatter's `coffee` link (where to get coffee with him) opens in a new
+  // tab, so the visitor sees him drink before the map takes over. A browser
+  // only lets a page open a tab for a few seconds after a click, and Safari
+  // for less than the sip takes, so where the tab can't open (the click's
+  // activation has run out, or a popup blocker said no), a note pops up by
+  // his cup with the same link to click instead.
   const actTimer = useRef(null)
-  useEffect(() => () => clearTimeout(actTimer.current), [])
+  const coffeeTimer = useRef(null)
+  const [coffeeNote, setCoffeeNote] = useState(false)
+  // the note's width once drawn, to keep it on screen beside a narrow street
+  const [noteW, setNoteW] = useState(190)
+  const noteRef = useCallback((el) => {
+    if (el) setNoteW(el.offsetWidth)
+  }, [])
+  useEffect(
+    () => () => {
+      clearTimeout(actTimer.current)
+      clearTimeout(coffeeTimer.current)
+    },
+    [],
+  )
+  const openCoffee = useCallback(() => {
+    const ua = navigator.userActivation
+    let tab = null
+    if (!ua || ua.isActive) {
+      // (no 'noopener' feature: with it window.open always returns null, so
+      // a blocked tab couldn't be told from an opened one)
+      tab = window.open(coffee, '_blank')
+      if (tab) tab.opener = null
+    }
+    if (!tab) {
+      setCoffeeNote(true)
+      coffeeTimer.current = setTimeout(() => setCoffeeNote(false), 9000)
+    }
+  }, [coffee])
   const onMike = useCallback(
     (e) => {
       const cup =
         e && e.target && e.target.closest && e.target.closest('.mk-cup')
       const next = cup ? 'sip' : 'peace'
-      if (cup && coffee) window.open(coffee, '_blank', 'noopener,noreferrer')
+      const sip = next === 'sip'
       setAct(next)
+      setCoffeeNote(false)
       clearTimeout(actTimer.current)
-      actTimer.current = setTimeout(
-        () => setAct(null),
-        next === 'sip' ? 2600 : 2200,
-      )
+      clearTimeout(coffeeTimer.current)
+      actTimer.current = setTimeout(() => setAct(null), sip ? SIP_MS : 2200)
+      if (sip && coffee) coffeeTimer.current = setTimeout(openCoffee, SIP_MS)
     },
-    [coffee],
+    [coffee, openCoffee],
   )
 
   const year = new Date().getFullYear()
@@ -813,6 +847,26 @@ export function Street({ markdoc }) {
               ceilingRef={introRef}
               floorRef={footerRef}
             />
+            {coffeeNote && coffee && mike ? (
+              <a
+                className={styles.coffeeNote}
+                href={coffee}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="status"
+                ref={noteRef}
+                style={{
+                  // just left of his cup, but never off the left edge
+                  left: Math.max(8, Math.round(mike.left + 6 - noteW)),
+                  top: Math.round(mike.top + (mike.bottom - mike.top) * 0.3),
+                }}
+                onClick={() => setCoffeeNote(false)}
+              >
+                Grab a coffee with me
+                <span aria-hidden="true"> ↗</span>
+                <span className={styles.srOnly}> (opens in a new tab)</span>
+              </a>
+            ) : null}
             {layout.mailbox && mailto ? (
               <nav aria-label="Contact" className={styles.contact}>
                 <Mailbox at={layout.mailbox} scale={scale} mail={mailto} />
