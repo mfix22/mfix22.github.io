@@ -2,37 +2,23 @@
 title: Mike Fix
 year: 2023
 layout: street
+# the mailbox (Say hi)
+email: mrfix84@gmail.com
+# clicking Mike's coffee cup opens this, in a new tab
+coffee: https://goo.gl/maps/VsJW2cLXMcGCWrgs5
+# houses whose number is kept free of a section (for later)
+reserve: [8]
 ---
 
-Hey there, I'm Mike ✌🏻. I've been working as a frontend engineer at [Stripe](https://stripe.com) for the last 5 years, currently on [Frontier](https://frontierclimate.com/) and [Climate](https://stripe.com/climate). I also lead the open source team. You might know me from my open-source projects, like [Carbon](https://carbon.now.sh) and [Ranger](https://reporanger.com).
+Hey there, I'm Mike ✌🏻. I've been working as an engineer at [Stripe](https://stripe.com/) for the last 7 years, currently on [Frontier](https://frontierclimate.com/) and [Climate](https://stripe.com/climate). You might know me from my open-source projects, like [Carbon](https://carbon.now.sh/) and [Ranger](https://reporanger.com/).
 
 [Twitter](https://twitter.com/mikefix22) • [GitHub](https://github.com/mfix22) {% .small %}
-
-## A few things I’m into
-
-{% list max=5 %}
-- [Drinking coffee with others](https://goo.gl/maps/VsJW2cLXMcGCWrgs5)
-- Sharing
-- Climbing, skiing
-- Sustainable open source
-- Pizza, cereal
-{% /list %}
-
-(If you want to chat about any of these things, [hit me up](mailto:mrfix84@gmail.com)) {% .small %}
-
-## Work
-
-- Head of open source & engineer at [Stripe](https://stripe.com)
-- Creator & maintainer of [Carbon](https://carbon.now.sh) and [Ranger](https://reporanger.com)
-- [Contrary Capital](https://contrary.com) alum & scout
-- President of [Transcend](https://transcenduw.com)
-- Inventor of the [Band Wagon](https://patents.google.com/patent/US9321503B2/en)
 
 ## Around the web
 
 {% list max=5 %}
 - [syllabi.directory](https://syllabi.directory/)
-- [Observations](/observations)
+- [Observations](#observations)
 - [Why Stripe sponsors open source](https://resources.github.com/open-source/why-stripe-sponsors-open-source/)
 - [Scaling an open source sponsorship program
   \
@@ -59,3 +45,20 @@ Hey there, I'm Mike ✌🏻. I've been working as a frontend engineer at [Stripe
 - [What I learned as a host (Airbnb Whims Pt. 4)](https://medium.com/@fixitup2/what-i-learned-as-a-host-airbnb-whims-pt-4-9f3a9c6f715b)
 - [Purple](https://medium.com/@fixitup2/purple-6c6f21de5a7a)
 {% /list %}
+
+## Work
+
+- Head of open source & engineer at [Stripe](https://stripe.com)
+- Creator & maintainer of [Carbon](https://carbon.now.sh) and [Ranger](https://reporanger.com)
+- [Contrary Capital](https://contrary.com) alum & scout
+- President of [Transcend](https://transcenduw.com)
+- Inventor of the [Band Wagon](https://patents.google.com/patent/US9321503B2/en)
+
+{% comment %}
+Cards that open from links on the street (a link to #slug) rather than from
+a house of their own.
+{% /comment %}
+
+{% card title="Observations" slug="observations" %}
+{% partial file="observations.md" /%}
+{% /card %}

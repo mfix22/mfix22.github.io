@@ -150,9 +150,11 @@ body {
   outline-color: var(--pink);
 }
 
+/* selected text: the homepage title's teal, with ink text (white on this
+   teal would be too faint to read) */
 ::selection {
-  color: white;
-  background: var(--pink);
+  color: #1b1511;
+  background: #3fb0a4;
 }
 
 /* ———————————————————————————————————————————————————— */

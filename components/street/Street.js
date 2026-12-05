@@ -14,7 +14,7 @@ import { Badge } from '../Badge'
 import { Link } from '../Link'
 import { List } from '../List'
 import { CloudPanel } from './CloudPanel'
-import { fragment, splitContent, textOf } from './content'
+import { fragment, linksTo, splitContent, textOf } from './content'
 import { DEFAULT_W, H, makeLayout } from './geometry'
 import { grainTile } from './ink'
 import { Mailbox, PoleFlyer, Signpost, YardSign } from './Overlays'
@@ -213,21 +213,54 @@ function SunButton({ sun, scale, night, onToggle }) {
 // pages/index.md lives in one of the houses.
 export function Street({ markdoc }) {
   const { frontmatter = {}, content } = markdoc
-  const { intro, socials, sections, mailto } = useMemo(
-    () => splitContent(content),
-    [content],
+  const {
+    intro,
+    socials,
+    sections,
+    cards: extra,
+    mailto: mailLink,
+  } = useMemo(() => splitContent(content), [content])
+  // the mailbox: the page's first mailto: link, or its frontmatter `email`
+  const mailto = useMemo(
+    () =>
+      mailLink ||
+      (frontmatter.email
+        ? { href: `mailto:${frontmatter.email}`, label: frontmatter.email }
+        : null),
+    [mailLink, frontmatter.email],
   )
+  const reserved = useMemo(
+    () => (Array.isArray(frontmatter.reserve) ? frontmatter.reserve : []),
+    // (by value: the frontmatter object is new on every page render)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [JSON.stringify(frontmatter.reserve || [])],
+  )
+  const coffee = frontmatter.coffee
   const indexed = useMemo(
     () => sections.map((s, index) => ({ ...s, index })),
     [sections],
+  )
+  // every card: one per house, then the ones with no house, which open from
+  // a link to their #slug (they borrow the colour of the house whose card
+  // links to them)
+  const cards = useMemo(
+    () => [
+      ...indexed,
+      ...extra.map((c, i) => ({
+        ...c,
+        index: indexed.length + i,
+        from: indexed.find((s) => linksTo(s.nodes, `#${c.slug}`)),
+      })),
+    ],
+    [indexed, extra],
   )
 
   const [ref, size] = useSize()
   const W =
     size && size.h > 0 ? Math.max(380, (size.w / size.h) * H) : DEFAULT_W
   const layout = useMemo(
-    () => makeLayout(W, indexed.length),
-    [W, indexed.length],
+    () => makeLayout(W, indexed.length, reserved),
+    [W, indexed.length, reserved],
   )
   const scale = size ? size.h / H : null
   // the houses that open, in section order
@@ -366,7 +399,7 @@ export function Street({ markdoc }) {
         // not valid percent-encoding: match it as typed
       }
       slug = slug.toLowerCase()
-      const hit = indexed.find((s) => s.slug === slug)
+      const hit = cards.find((s) => s.slug === slug)
       setOpen(hit ? hit.index : null)
       if (!hit) pushed.current = false
       // opened by a deep link or back/forward rather than a sign: no grow-from origin
@@ -375,7 +408,7 @@ export function Street({ markdoc }) {
     sync()
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
-  }, [indexed])
+  }, [cards])
 
   // (React 17 only batches inside its own event handlers, so the hint's
   // paired updates are batched by hand: one render per step.)
@@ -398,12 +431,13 @@ export function Street({ markdoc }) {
   )
 
   const openSection = useCallback(
-    (index) => {
-      const s = indexed[index]
+    (index, link) => {
+      const s = cards[index]
       if (!s) return
       stopHint()
-      const trigger = document.querySelector(`[aria-controls="card-${s.slug}"]`)
-      const active = document.activeElement
+      const trigger =
+        link || document.querySelector(`[aria-controls="card-${s.slug}"]`)
+      const active = link || document.activeElement
       // Clicking a house in the picture doesn't focus anything, so fall back
       // to its sign: that's where focus goes back to when the card closes.
       opener.current =
@@ -420,8 +454,34 @@ export function Street({ markdoc }) {
       pushed.current = true
       window.location.hash = s.slug
     },
-    [indexed, stopHint],
+    [cards, stopHint],
   )
+
+  // A link to a card's #slug (e.g. Observations, in Around the web) opens it
+  // like a sign does, so closing it goes back to where it was opened from.
+  // (Capture phase: ahead of next/link's own click handling.)
+  useEffect(() => {
+    const onClick = (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+        return
+      // (next/link writes the href out as "/#slug")
+      const a = e.target.closest && e.target.closest('a[href*="#"]')
+      if (!a || a.target === '_blank') return
+      const url = new URL(a.href, window.location.href)
+      if (
+        url.origin !== window.location.origin ||
+        url.pathname !== window.location.pathname
+      )
+        return
+      const slug = url.hash.slice(1).toLowerCase()
+      const c = cards.find((s) => s.slug === slug)
+      if (!c) return
+      e.preventDefault()
+      if (open !== c.index) openSection(c.index, a)
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [cards, open, openSection])
 
   const close = useCallback(() => {
     if (pushed.current) {
@@ -463,14 +523,14 @@ export function Street({ markdoc }) {
       el.removeAttribute('aria-hidden')
     })
     if (lastOpen.current == null) return
-    const s = indexed[lastOpen.current]
+    const s = cards[lastOpen.current]
     lastOpen.current = null
     let el = opener.current
     opener.current = null
     if (!el || !document.body.contains(el))
       el = s && document.querySelector(`[aria-controls="card-${s.slug}"]`)
     if (el && el.focus) el.focus({ preventScroll: true })
-  }, [open, indexed])
+  }, [open, cards])
 
   useEffect(() => {
     if (open == null) return undefined
@@ -582,28 +642,35 @@ export function Street({ markdoc }) {
   }, [paused])
 
   // Click Mike and he throws a peace sign; click his coffee cup (Mike.js
-  // marks it .mk-cup) and he takes a sip instead. Either lasts a moment.
+  // marks it .mk-cup) and he takes a sip instead, and the frontmatter's
+  // `coffee` link (where to get coffee with him) opens in a new tab. Either
+  // lasts a moment.
   const actTimer = useRef(null)
   useEffect(() => () => clearTimeout(actTimer.current), [])
-  const onMike = useCallback((e) => {
-    const cup = e && e.target && e.target.closest && e.target.closest('.mk-cup')
-    const next = cup ? 'sip' : 'peace'
-    setAct(next)
-    clearTimeout(actTimer.current)
-    actTimer.current = setTimeout(
-      () => setAct(null),
-      next === 'sip' ? 2600 : 2200,
-    )
-  }, [])
+  const onMike = useCallback(
+    (e) => {
+      const cup =
+        e && e.target && e.target.closest && e.target.closest('.mk-cup')
+      const next = cup ? 'sip' : 'peace'
+      if (cup && coffee) window.open(coffee, '_blank', 'noopener,noreferrer')
+      setAct(next)
+      clearTimeout(actTimer.current)
+      actTimer.current = setTimeout(
+        () => setAct(null),
+        next === 'sip' ? 2600 : 2200,
+      )
+    },
+    [coffee],
+  )
 
   const year = new Date().getFullYear()
   const description = useMemo(() => describe(intro), [intro])
   // Rendered once per content, so hover/hint/peace/sip re-renders reuse them.
   const introNode = useMemo(() => render(intro), [intro])
-  const bodies = useMemo(() => indexed.map((s) => render(s.nodes)), [indexed])
+  const bodies = useMemo(() => cards.map((s) => render(s.nodes)), [cards])
   const fullBodies = useMemo(
-    () => indexed.map((s) => renderAll(s.nodes)),
-    [indexed],
+    () => cards.map((s) => renderAll(s.nodes)),
+    [cards],
   )
   // the street sign's links plus the mailbox, for the no-JS panel
   const elsewhere = useMemo(
@@ -668,8 +735,8 @@ export function Street({ markdoc }) {
                 </React.Fragment>
               ))}
             </p>
-            {indexed.map((s) => (
-              <section key={s.slug}>
+            {cards.map((s) => (
+              <section key={s.slug} id={s.from ? s.slug : undefined}>
                 <h2>{s.title}</h2>
                 {fullBodies[s.index]}
               </section>
@@ -757,15 +824,17 @@ export function Street({ markdoc }) {
 
       <div className={styles.grain} style={GRAIN} aria-hidden="true" />
 
-      {indexed.map((s) => {
-        const house = layout.houses.find((h) => h.section === s.index)
+      {cards.map((s) => {
+        const house = layout.houses.find(
+          (h) => h.section === (s.from ? s.from.index : s.index),
+        )
         return (
           <SectionCard
             key={s.slug}
             id={`card-${s.slug}`}
             title={s.title}
             color={house ? house.colors.sign : '#ffd84d'}
-            number={house ? house.number : null}
+            number={house && !s.from ? house.number : null}
             origin={origin}
             open={open === s.index}
             onClose={close}
