@@ -32,7 +32,7 @@ Hey there, I'm Mike ✌🏻. I've been working as an engineer at [Stripe](https:
 
 {% list max=5 %}
 - [syllabi.directory](https://syllabi.directory/)
-- [Observations](/observations)
+- [Observations](#observations)
 - [Why Stripe sponsors open source](https://resources.github.com/open-source/why-stripe-sponsors-open-source/)
 - [Scaling an open source sponsorship program
   \
@@ -59,3 +59,12 @@ Hey there, I'm Mike ✌🏻. I've been working as an engineer at [Stripe](https:
 - [What I learned as a host (Airbnb Whims Pt. 4)](https://medium.com/@fixitup2/what-i-learned-as-a-host-airbnb-whims-pt-4-9f3a9c6f715b)
 - [Purple](https://medium.com/@fixitup2/purple-6c6f21de5a7a)
 {% /list %}
+
+{% comment %}
+Cards that open from links on the street (a link to #slug) rather than from
+a house of their own.
+{% /comment %}
+
+{% card title="Observations" slug="observations" %}
+{% partial file="observations.md" /%}
+{% /card %}

@@ -7,6 +7,8 @@
 //   - every `## heading` section becomes a house; the heading is the yard sign
 //     and the content shows up when you open the house
 //   - the first mailto: link anywhere becomes the mailbox
+//   - a {% card %} tag becomes a card with no house: it opens from a link to
+//     its #slug (e.g. in another card)
 
 const isTag = (n) => n && typeof n === 'object' && n.$$mdtype === 'Tag'
 
@@ -52,10 +54,19 @@ export function splitContent(root) {
   const children = (isTag(root) && root.children) || []
   const intro = []
   const sections = []
+  const cards = []
   let socials = []
 
   for (const node of children) {
-    if (isTag(node) && node.name === 'h2') {
+    if (isTag(node) && node.name === 'Card') {
+      const title = String(node.attributes.title || '').trim()
+      cards.push({
+        title,
+        slug:
+          node.attributes.slug || slugify(title) || `card-${cards.length + 1}`,
+        nodes: node.children || [],
+      })
+    } else if (isTag(node) && node.name === 'h2') {
       const title = textOf(node).trim()
       sections.push({
         title,
@@ -82,6 +93,7 @@ export function splitContent(root) {
     intro,
     socials,
     sections,
+    cards,
     mailto: mail
       ? { href: mail.attributes.href, label: textOf(mail).trim() }
       : null,
@@ -91,4 +103,12 @@ export function splitContent(root) {
 // Wrap a list of nodes in a single tag so Markdoc's React renderer can draw it.
 export function fragment(nodes, name = 'div', attributes = {}) {
   return { $$mdtype: 'Tag', name, attributes, children: nodes }
+}
+
+// Whether any of these nodes links to `href`.
+export function linksTo(nodes, href) {
+  return nodes.some(
+    (n) =>
+      !!findFirst(n, (t) => t.name === 'Link' && t.attributes.href === href),
+  )
 }

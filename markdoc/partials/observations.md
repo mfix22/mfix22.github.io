@@ -1,8 +1,3 @@
----
-title: Observations
-subtitle: by Mike Fix
----
-
 {% comment %}
 Mundane fait divers
 {% /comment %}

@@ -621,6 +621,27 @@
   outline-offset: 0;
 }
 
+/* a list item that is several paragraphs (Observations): its first one
+   sits level with the bullet, and the items get more air between them */
+.cardBody li > p:first-child {
+  margin-top: 0;
+}
+
+.cardBody ul:has(> li > p) {
+  gap: 30px;
+}
+
+/* the date and place under an observation (the global li strong style is
+   tiny mint caps, for the old pages) */
+.cardBody li strong {
+  display: block;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.82em;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
 .cardBody p {
   margin: 1.1em 0 0;
   line-height: 1.5;
