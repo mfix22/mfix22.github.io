@@ -6,7 +6,8 @@
   --signal: #d8352a;
   --marker: rgba(63, 176, 164, 0.38);
   --link-line: #2a9286;
-  --link-hover: rgba(197, 212, 58, 0.55);
+  /* the title's teal, as a see-through highlighter */
+  --link-hover: rgba(63, 176, 164, 0.62);
   --title-cream: #f4ead2;
   --title-teal: #3fb0a4;
   --mustard: #d7a23c;
@@ -101,7 +102,7 @@
 }
 
 /* Text links (the props on the street style their own): ink text with a
-   teal marker line under it. Hover swipes an acid highlighter over the
+   teal marker line under it. Hover swipes a teal highlighter over the
    word; keyboard focus adds a solid ink ring. */
 .cloudContent a,
 .cardBody a,

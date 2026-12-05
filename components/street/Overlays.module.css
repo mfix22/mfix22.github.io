@@ -796,7 +796,7 @@
 
 @media (hover: hover) {
   .stickyLink:hover {
-    background-color: var(--link-hover, rgba(63, 176, 164, 0.3));
+    background-color: var(--link-hover, rgba(63, 176, 164, 0.62));
   }
 }
 
