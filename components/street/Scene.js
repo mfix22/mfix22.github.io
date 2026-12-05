@@ -87,7 +87,7 @@ function streetShadows(layout) {
 // interactive thing in it also has a real HTML control layered on top.
 // The drawing components are memoized and only get `layout` and their own
 // (stable) item objects plus a flag or two, so hovering a house or Mike's
-// peace sign only re-draws what changed.
+// peace sign or sip only re-draws what changed.
 //
 // Draw order: sky, ground, ONE cast-shadow path (INK at CAST) for every
 // house, tree, pole, prop and Mike, then the houses, trees and poles far to
@@ -149,6 +149,7 @@ export function Scene({
   onHover,
   onOpen,
   peace,
+  sip = false,
   onMike,
   night = false,
 }) {
@@ -270,6 +271,7 @@ export function Scene({
             y={layout.mike.y}
             height={layout.mike.height}
             peace={peace}
+            sip={sip}
           />
         </g>
       )}

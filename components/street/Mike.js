@@ -21,7 +21,8 @@ import { CAST, INK, MIKE, mix } from './palette'
 
 // Mike, the site owner, walking straight at the viewer down the middle of the
 // street with a coffee in one hand and the other hanging loose at his side.
-// Click him and he throws up a peace sign.
+// Click him and he throws up a peace sign; click his coffee and he takes a
+// sip.
 //
 // The head is the owner's own cartoon of himself (the favicon is a 32px copy
 // of it): a tall white-front trucker cap with red sides and a red band, pale
@@ -1596,6 +1597,88 @@ const HAND_C_SHADE = crescent(
 )
 const HAND_C_INK = handInk(C_PARTS, 3)
 
+// ============================================================ the sip
+// Click the cup and he takes a sip. The coffee arm comes up: the upper arm
+// swings forward (foreshortened, out of sight in the sleeve), the elbow
+// pokes out past the sleeve and the forearm rises across his chest to his
+// chin. The hand is the carrying hand, holding the same cup, turned so the
+// wrist is below it and the cup tips its lid to his mouth; it's drawn after
+// the head, so the cup is in front of his face.
+const SIP_A = 17 // how far the cup tips toward his mouth (degrees)
+const SIP_O = [84, 420] // the cup's middle in the carry drawing...
+const SIP_AT = [135, 198] // ...and where it ends up, under his mouth
+const SIP_T = `translate(${SIP_AT[0] - SIP_O[0]} ${
+  SIP_AT[1] - SIP_O[1]
+}) rotate(${SIP_A} ${SIP_O[0]} ${SIP_O[1]})`
+const SIP_C = Math.cos((SIP_A * Math.PI) / 180)
+const SIP_S = Math.sin((SIP_A * Math.PI) / 180)
+// a point of the carry drawing where SIP_T puts it, and back
+const toSip = ([x, y]) => [
+  SIP_AT[0] + (x - SIP_O[0]) * SIP_C - (y - SIP_O[1]) * SIP_S,
+  SIP_AT[1] + (x - SIP_O[0]) * SIP_S + (y - SIP_O[1]) * SIP_C,
+]
+const fromSip = ([x, y]) => [
+  SIP_O[0] + (x - SIP_AT[0]) * SIP_C + (y - SIP_AT[1]) * SIP_S,
+  SIP_O[1] - (x - SIP_AT[0]) * SIP_S + (y - SIP_AT[1]) * SIP_C,
+]
+// the forearm: from the heel of the hand down to the elbow (the bottom of
+// the back of the hand, in the carry drawing), straight along the hand
+const SIP_W = toSip([61.4, 430])
+const SIP_IN = toSip([61.4, 424]) // a little way into the hand
+const SIP_L = 82
+const SIP_E = [SIP_W[0] - SIP_S * SIP_L, SIP_W[1] + SIP_C * SIP_L]
+// (drawn from the wrist down, so the tube's rounded end is the elbow)
+const ARM_S_LO_C = [
+  SIP_IN,
+  [
+    (SIP_E[0] + SIP_W[0]) / 2 - SIP_C * 1.5,
+    (SIP_E[1] + SIP_W[1]) / 2 - SIP_S * 1.5,
+  ],
+  SIP_E,
+]
+const ARM_S_LO_W = [12.5, 15, 17]
+const ARM_S_LO = limb(ARM_S_LO_C, ARM_S_LO_W, 405, { w: W_MAIN * 0.85 })
+// a bony elbow knob
+const ARM_S_DET = line(
+  [
+    [SIP_E[0] - 6, SIP_E[1] - 1],
+    [SIP_E[0] - 1, SIP_E[1] + 4.6],
+    [SIP_E[0] + 5, SIP_E[1] + 3],
+  ],
+  W_FINE * 0.9,
+  406,
+)
+// the same hand round the same cup; only its wrist line is new
+const S_PARTS = [
+  {
+    pts: tube0(ARM_S_LO_C, ARM_S_LO_W, { capA: false, capB: false }).ring.map(
+      fromSip,
+    ),
+    w: 0,
+  },
+  ...C_PARTS.slice(1),
+]
+const HAND_S_INK = handInk(S_PARTS, 3)
+const SIP_CSS = [
+  // a slow double gulp: the cup tips up a little further and back
+  `@keyframes mk-gulp{0%,100%{transform:none}30%,45%{transform:rotate(7deg)}60%{transform:rotate(1deg)}75%,85%{transform:rotate(6deg)}}`,
+  // Same hard swap as the peace sign: the carried cup goes and the raised
+  // arm springs up from the shoulder; while hidden it rests small and
+  // tucked in at the shoulder, inside his silhouette.
+  `.mk-hold{transition:opacity 0s linear 60ms}`,
+  `.mk-sipping .mk-hold{opacity:0}`,
+  `.mk-sip{transform-origin:92px 284px;transform:rotate(30deg);scale:.3;opacity:0;transition:transform .4s cubic-bezier(.34,1.4,.64,1),scale .3s cubic-bezier(.2,.8,.3,1),opacity 0s linear 60ms}`,
+  `.mk-sipping .mk-sip{transform:none;scale:1;opacity:1}`,
+  `.mk-gulp{transform-origin:${r2(SIP_W[0])}px ${r2(
+    SIP_W[1],
+  )}px;animation:mk-gulp 1600ms ease-in-out 350ms infinite paused}`,
+  `.mk-sipping .mk-gulp{animation-play-state:running}`,
+  // the head tips back a touch to drink, and the cup hides the mouth
+  `.mk-sipping .mk-tilt{transform:translate(0,4px) rotate(-1deg)}`,
+  `.mk-sipping .mk-mouth{opacity:0}`,
+].join('\n')
+const STYLE = CSS + '\n' + SIP_CSS
+
 // ============================================================ free arm
 // Viewer's right: the arm hangs loose at his side, elbow a little out, the
 // hand relaxed by his thigh, its back to us.
@@ -2071,13 +2154,35 @@ const FACING = poly(SHIRT_FACING)
 const CUP_FILL = poly(CUP_BODY) + poly(LID_RIM)
 const CUP_SHADE = poly(CUP_SH_D)
 const LID_FILL = poly(LID_DOME)
+
+// A clickable patch over the cup and the hand holding it (in the carry
+// drawing's units): a click there makes him drink instead of throwing the
+// peace sign. Invisible, but it takes the pointer.
+function CupHit() {
+  return (
+    <rect
+      x="44"
+      y="380"
+      width="62"
+      height="78"
+      fill="none"
+      pointerEvents="all"
+    />
+  )
+}
 const SLEEVE_R_FILL = poly(SLEEVE_R)
 const SLEEVE_R_SHADE = poly(SLEEVE_R_SH)
 const SLEEVE_V_FILL = poly(SLEEVE_V)
 const SLEEVE_V_SHADE = poly(SLEEVE_V_SH)
 const CONTACT = ellipse(150, 689, 82, 9)
 
-export const Mike = memo(function Mike({ x, y, height, peace = false }) {
+export const Mike = memo(function Mike({
+  x,
+  y,
+  height,
+  peace = false,
+  sip = false,
+}) {
   const k = height / 700
   // clipPath ids must be unique per instance on the page
   const uid = `mk${Math.round(x)}-${Math.round(y)}-${Math.round(height)}`
@@ -2086,9 +2191,11 @@ export const Mike = memo(function Mike({ x, y, height, peace = false }) {
       transform={`translate(${r2(x - 150 * k)},${r2(y - 690 * k)}) scale(${r3(
         k,
       )})`}
-      className={`mike mk-me${peace ? ' mk-on' : ''}`}
+      className={`mike mk-me${peace ? ' mk-on' : ''}${
+        sip ? ' mk-sipping' : ''
+      }`}
     >
-      <style>{CSS}</style>
+      <style>{STYLE}</style>
       {/* contact shadow: a spot-black puddle right under the soles */}
       <path className="mk-shade" d={CONTACT} fill={INK} opacity={CAST + 0.2} />
       <g className="mk-body">
@@ -2119,9 +2226,11 @@ export const Mike = memo(function Mike({ x, y, height, peace = false }) {
 
             {/* ---- coffee upper arm, under the shirt */}
             <g className="mk-carry">
-              <path d={ARM_C_UP.fill} fill={SKIN} />
-              <path d={ARM_C_UP.shade} fill={SKIN_SH} />
-              <path d={ARM_C_UP.ink} fill={INK} />
+              <g className="mk-hold">
+                <path d={ARM_C_UP.fill} fill={SKIN} />
+                <path d={ARM_C_UP.shade} fill={SKIN_SH} />
+                <path d={ARM_C_UP.ink} fill={INK} />
+              </g>
             </g>
 
             {/* ---- the open shirt */}
@@ -2137,28 +2246,31 @@ export const Mike = memo(function Mike({ x, y, height, peace = false }) {
                 skin goes down before its forearm's outline, so the wrist's
                 line runs on unbroken */}
             <g className="mk-carry">
-              <path d={ARM_C_LO.fill} fill={SKIN} />
-              <path d={ARM_C_LO.shade} fill={SKIN_SH} />
-              <path d={ARM_C_LO.inkR + ARM_C_DET} fill={INK} />
-              <path
-                className="mk-puff"
-                d={STEAM_1}
-                fill={MIKE.steam}
-                opacity="0.9"
-              />
-              <path
-                className="mk-puff mk-puff2"
-                d={STEAM_2}
-                fill={MIKE.steam}
-                opacity="0.9"
-              />
-              <path d={CUP_FILL} fill={CUP} />
-              <path d={CUP_SHADE} fill={CUP_SH} opacity="0.8" />
-              <path d={LID_FILL} fill={LID} />
-              <path d={CUP_INK} fill={INK} />
-              <path d={HAND_C_FILL} fill={SKIN} />
-              <path d={HAND_C_SHADE} fill={SKIN_SH} />
-              <path d={ARM_C_LO.inkL + HAND_C_INK} fill={INK} />
+              <g className="mk-hold mk-cup">
+                <path d={ARM_C_LO.fill} fill={SKIN} />
+                <path d={ARM_C_LO.shade} fill={SKIN_SH} />
+                <path d={ARM_C_LO.inkR + ARM_C_DET} fill={INK} />
+                <path
+                  className="mk-puff"
+                  d={STEAM_1}
+                  fill={MIKE.steam}
+                  opacity="0.9"
+                />
+                <path
+                  className="mk-puff mk-puff2"
+                  d={STEAM_2}
+                  fill={MIKE.steam}
+                  opacity="0.9"
+                />
+                <path d={CUP_FILL} fill={CUP} />
+                <path d={CUP_SHADE} fill={CUP_SH} opacity="0.8" />
+                <path d={LID_FILL} fill={LID} />
+                <path d={CUP_INK} fill={INK} />
+                <path d={HAND_C_FILL} fill={SKIN} />
+                <path d={HAND_C_SHADE} fill={SKIN_SH} />
+                <path d={ARM_C_LO.inkL + HAND_C_INK} fill={INK} />
+                <CupHit />
+              </g>
             </g>
 
             {/* ---- free arm: hanging loose, the hand relaxed by his thigh
@@ -2178,6 +2290,27 @@ export const Mike = memo(function Mike({ x, y, height, peace = false }) {
             </g>
 
             <Head uid={uid} />
+
+            {/* ---- the sip: the coffee arm up, the cup at his mouth (in
+                front of his face) */}
+            <g className="mk-sip">
+              <path d={ARM_S_LO.fill} fill={SKIN} />
+              <path d={ARM_S_LO.shade} fill={SKIN_SH} />
+              <path d={ARM_S_LO.inkR + ARM_S_DET} fill={INK} />
+              <g className="mk-gulp mk-cup">
+                <g transform={SIP_T}>
+                  <path d={CUP_FILL} fill={CUP} />
+                  <path d={CUP_SHADE} fill={CUP_SH} opacity="0.8" />
+                  <path d={LID_FILL} fill={LID} />
+                  <path d={CUP_INK} fill={INK} />
+                  <path d={HAND_C_FILL} fill={SKIN} />
+                  <path d={HAND_C_SHADE} fill={SKIN_SH} />
+                  <path d={HAND_S_INK} fill={INK} />
+                  <CupHit />
+                </g>
+              </g>
+              <path d={ARM_S_LO.inkL} fill={INK} />
+            </g>
 
             {/* ---- peace arm: elbow out, the V beside the head */}
             <g className="mk-vsign">

@@ -306,7 +306,8 @@ export function Street({ markdoc }) {
   const [origin, setOrigin] = useState(null)
   const [hovered, setHovered] = useState(null)
   const [nudge, setNudge] = useState(null)
-  const [peace, setPeace] = useState(false)
+  // what a click on Mike set off: 'peace' (the V sign) or 'sip' (the cup)
+  const [act, setAct] = useState(null)
   // Night mode (night.js): html[data-night] plus the sun / moon button.
   const { night, toggle: toggleNight } = useNight()
   const opener = useRef(null)
@@ -580,17 +581,24 @@ export function Street({ markdoc }) {
     }
   }, [paused])
 
-  const peaceTimer = useRef(null)
-  useEffect(() => () => clearTimeout(peaceTimer.current), [])
-  const onMike = useCallback(() => {
-    setPeace(true)
-    clearTimeout(peaceTimer.current)
-    peaceTimer.current = setTimeout(() => setPeace(false), 2200)
+  // Click Mike and he throws a peace sign; click his coffee cup (Mike.js
+  // marks it .mk-cup) and he takes a sip instead. Either lasts a moment.
+  const actTimer = useRef(null)
+  useEffect(() => () => clearTimeout(actTimer.current), [])
+  const onMike = useCallback((e) => {
+    const cup = e && e.target && e.target.closest && e.target.closest('.mk-cup')
+    const next = cup ? 'sip' : 'peace'
+    setAct(next)
+    clearTimeout(actTimer.current)
+    actTimer.current = setTimeout(
+      () => setAct(null),
+      next === 'sip' ? 2600 : 2200,
+    )
   }, [])
 
   const year = new Date().getFullYear()
   const description = useMemo(() => describe(intro), [intro])
-  // Rendered once per content, so hover/hint/peace re-renders reuse them.
+  // Rendered once per content, so hover/hint/peace/sip re-renders reuse them.
   const introNode = useMemo(() => render(intro), [intro])
   const bodies = useMemo(() => indexed.map((s) => render(s.nodes)), [indexed])
   const fullBodies = useMemo(
@@ -624,7 +632,8 @@ export function Street({ markdoc }) {
           hovered={hovered}
           onHover={hover}
           onOpen={openSection}
-          peace={peace}
+          peace={act === 'peace'}
+          sip={act === 'sip'}
           onMike={onMike}
           night={night}
         />
