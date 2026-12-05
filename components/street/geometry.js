@@ -40,7 +40,7 @@ export function rand(seed) {
   return x - Math.floor(x)
 }
 
-export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
+export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
   const aspect = W / H
   // 0 → tall phone, 1 → regular desktop
   const t = clamp((aspect - 0.55) / (1.6 - 0.55), 0, 1)
@@ -130,11 +130,16 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0) {
   }
 
   // Hand the page sections to the nearest houses whose yard sign is
-  // comfortably on screen (on a phone the very nearest houses are cropped).
+  // comfortably on screen (on a phone the very nearest houses are cropped),
+  // skipping the house numbers the page keeps free (frontmatter `reserve`).
   const margin = nav === 'yard' ? clamp(W * 0.09, 70, 140) : 0
   const usable = houses
     .filter(
-      (h) => h.sign.x > margin && h.sign.x < W - margin && h.sign.y < H - 120,
+      (h) =>
+        h.sign.x > margin &&
+        h.sign.x < W - margin &&
+        h.sign.y < H - 120 &&
+        !reserved.includes(h.number),
     )
     .sort((a, b) => a.zFront - b.zFront)
   usable.slice(0, sectionCount).forEach((h, i) => {

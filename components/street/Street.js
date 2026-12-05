@@ -218,8 +218,24 @@ export function Street({ markdoc }) {
     socials,
     sections,
     cards: extra,
-    mailto,
+    mailto: mailLink,
   } = useMemo(() => splitContent(content), [content])
+  // the mailbox: the page's first mailto: link, or its frontmatter `email`
+  const mailto = useMemo(
+    () =>
+      mailLink ||
+      (frontmatter.email
+        ? { href: `mailto:${frontmatter.email}`, label: frontmatter.email }
+        : null),
+    [mailLink, frontmatter.email],
+  )
+  const reserved = useMemo(
+    () => (Array.isArray(frontmatter.reserve) ? frontmatter.reserve : []),
+    // (by value: the frontmatter object is new on every page render)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [JSON.stringify(frontmatter.reserve || [])],
+  )
+  const coffee = frontmatter.coffee
   const indexed = useMemo(
     () => sections.map((s, index) => ({ ...s, index })),
     [sections],
@@ -243,8 +259,8 @@ export function Street({ markdoc }) {
   const W =
     size && size.h > 0 ? Math.max(380, (size.w / size.h) * H) : DEFAULT_W
   const layout = useMemo(
-    () => makeLayout(W, indexed.length),
-    [W, indexed.length],
+    () => makeLayout(W, indexed.length, reserved),
+    [W, indexed.length, reserved],
   )
   const scale = size ? size.h / H : null
   // the houses that open, in section order
@@ -626,19 +642,26 @@ export function Street({ markdoc }) {
   }, [paused])
 
   // Click Mike and he throws a peace sign; click his coffee cup (Mike.js
-  // marks it .mk-cup) and he takes a sip instead. Either lasts a moment.
+  // marks it .mk-cup) and he takes a sip instead, and the frontmatter's
+  // `coffee` link (where to get coffee with him) opens in a new tab. Either
+  // lasts a moment.
   const actTimer = useRef(null)
   useEffect(() => () => clearTimeout(actTimer.current), [])
-  const onMike = useCallback((e) => {
-    const cup = e && e.target && e.target.closest && e.target.closest('.mk-cup')
-    const next = cup ? 'sip' : 'peace'
-    setAct(next)
-    clearTimeout(actTimer.current)
-    actTimer.current = setTimeout(
-      () => setAct(null),
-      next === 'sip' ? 2600 : 2200,
-    )
-  }, [])
+  const onMike = useCallback(
+    (e) => {
+      const cup =
+        e && e.target && e.target.closest && e.target.closest('.mk-cup')
+      const next = cup ? 'sip' : 'peace'
+      if (cup && coffee) window.open(coffee, '_blank', 'noopener,noreferrer')
+      setAct(next)
+      clearTimeout(actTimer.current)
+      actTimer.current = setTimeout(
+        () => setAct(null),
+        next === 'sip' ? 2600 : 2200,
+      )
+    },
+    [coffee],
+  )
 
   const year = new Date().getFullYear()
   const description = useMemo(() => describe(intro), [intro])
