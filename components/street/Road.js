@@ -653,14 +653,6 @@ export const Road = memo(function Road({ layout }) {
       {weeds && <path d={weeds} fill={GRASS_SHADE} />}
       {blades && <path d={blades} fill={GRASS_SHADE} />}
       {bladesLit && <path d={bladesLit} fill={GRASS_LIT} />}
-      <rect
-        x="0"
-        y={n1(hy)}
-        width={n1(W)}
-        height="1.5"
-        fill={INK}
-        opacity="0.25"
-      />
     </g>
   )
 })

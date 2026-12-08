@@ -241,23 +241,19 @@ export const HOUSES = [
 // <defs> (see ink.halftone); everything else fills with `url(#${HT.ink})`.
 export const HT = {
   ink: 'st-ht-ink', // ink dots on shadows (6u cell)
-  ink2: 'st-ht-ink2', // denser ink dots for deep shadow (5u cell)
   amber1: 'st-ht-amber1', // horizon haze bands, light → heavy
   amber2: 'st-ht-amber2',
   amber3: 'st-ht-amber3',
   sun1: 'st-ht-sun1', // sun halo rings
   sun2: 'st-ht-sun2',
-  cyan: 'st-ht-cyan', // upper sky screen
 }
 export const HALFTONES = [
   { id: HT.ink, size: 6, r: 1.1, color: INK, opacity: 0.55, angle: 45 },
-  { id: HT.ink2, size: 5, r: 1.4, color: INK, opacity: 0.6, angle: 45 },
   { id: HT.amber1, size: 7, r: 0.9, color: '#e8a94d', opacity: 1, angle: 45 },
   { id: HT.amber2, size: 7, r: 1.5, color: '#e8a94d', opacity: 1, angle: 45 },
   { id: HT.amber3, size: 7, r: 2.2, color: '#e8a94d', opacity: 1, angle: 45 },
   { id: HT.sun1, size: 8, r: 1.6, color: '#f6c15a', opacity: 1, angle: 45 },
   { id: HT.sun2, size: 8, r: 2.6, color: '#f6c15a', opacity: 1, angle: 45 },
-  { id: HT.cyan, size: 9, r: 1.5, color: '#2f8fb0', opacity: 0.35, angle: 30 },
 ]
 
 /** Mix two hex colours (t = 0 → a, 1 → b). */

@@ -38,6 +38,7 @@ import {
   mix,
   shadowOf,
 } from './palette'
+import { serviceDropPoint } from './House'
 
 // Street furniture drawn into the SVG scene: the wooden utility poles that
 // stand where the street lamps used to (Lamp), and everything Extras draws
@@ -466,14 +467,10 @@ function spanPts(P, a, b, sag) {
 // The service drop: a sagging wire from the near-left pole across the street
 // to the nearest right-hand house, [from, to, sag] in world units.
 function serviceDrop(layout) {
-  const R0 = layout.houses.find((h) => h.id === 'R0')
+  const to = serviceDropPoint(layout)
   const nearL = layout.lamps.filter((l) => l.x < 0).sort((a, b) => a.z - b.z)[0]
-  if (!R0 || !nearL) return null
-  return [
-    taps(nearL)[0],
-    [R0.xInner + 0.1, R0.wallH - 0.3, R0.zFront + 0.05],
-    1.3,
-  ]
+  if (!to || !nearL) return null
+  return [taps(nearL)[0], to, 1.3]
 }
 
 /**

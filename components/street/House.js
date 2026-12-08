@@ -94,8 +94,7 @@ html[data-night] .hs-on .hs-spill{opacity:.34}
 // (class `nt`, see Sky.js).
 const TV_HOUSE = 'R0'
 const TV_WIN = 1
-// Props.js ties its service drop off on this house, at
-// [xInner + 0.1, wallH - 0.3, zFront + 0.05]
+// Props.js ties its service drop off on this house (serviceDropPoint)
 const DROP_HOUSE = 'R0'
 
 // Colours only the houses use.
@@ -163,6 +162,20 @@ function offsetLine(pts, o) {
     const k = 1 / Math.max(0.5, mx * n1[0] + my * n1[1])
     return [p[0] + mx * o * k, p[1] + my * o * k]
   })
+}
+
+/**
+ * Where the service drop (Props.js) is tied off, in world units: on the
+ * drop house's street-side front corner, on a Queen Anne's frieze just under
+ * the eave, or under a bracketed cornice on the wall just below its frieze.
+ * House draws its insulator there.
+ */
+export function serviceDropPoint(layout) {
+  const h = layout.houses.find((x) => x.id === DROP_HOUSE)
+  if (!h) return null
+  const st = STYLE[h.style]
+  const y = st.bay === 'turret' ? h.wallH - 0.3 : h.wallH - st.cH - 0.25
+  return [h.xInner + 0.1 * h.side, y, h.zFront + 0.05]
 }
 
 /** Everything about a house's shape, shared by the drawing, its shadow and its roof outline. */
@@ -2589,7 +2602,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
 
   // ---- the insulator the service drop (Props) is tied off to
   if (house.id === DROP_HOUSE && lod >= 2) {
-    const [kx, ky] = layout.project(xi + 0.1, wallH - 0.3, z0 + 0.05)
+    const [kx, ky] = layout.project(...serviceDropPoint(layout))
     const kr = Math.max(1, ppu * 0.07)
     const L = layers[layers.length - 1]
     // a dark glass knob on a little iron bracket
