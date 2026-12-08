@@ -6,10 +6,10 @@ import {
   cumulusLumps,
   cumulusOutline,
 } from './cloudPath'
+import { Backdrop } from './Backdrop'
 import { HOUSE_CSS, roofOutline } from './House'
 import {
   LIGHT,
-  brush,
   circle,
   halftone,
   hatch,
@@ -26,7 +26,6 @@ import {
   CLOUD_SHADE,
   CLOUD_SHADE_DEEP,
   HALFTONES,
-  HILLS,
   HT,
   INK,
   NIGHT_GLOW,
@@ -37,7 +36,6 @@ import {
   NIGHT_MOON_RIM,
   NIGHT_SKY,
   NIGHT_STAR,
-  RIDGE_PROPS,
   SKY_BOTTOM,
   SKY_MID,
   SKY_TOP,
@@ -49,10 +47,10 @@ import { TREE_CSS } from './Tree'
 
 // The sky on a sunny late afternoon: a washed cyan-to-amber gradient with a
 // printed halftone haze toward the horizon, a low sun with dot-screen halo
-// rings and a burst of tapered flare strokes, a hazy far ridge with a water
-// tower and a radio mast, ONE big inked cumulus (puff-on-puff shading, a flat
-// mauve belly with hatching and a heavy light-aware outline) and a couple of
-// small far-off cloudlets just over the ridge.
+// rings and a burst of tapered flare strokes, San Francisco across the bay
+// at the end of the street (Backdrop.js), ONE big inked cumulus (puff-on-puff
+// shading, a flat mauve belly with hatching and a heavy light-aware outline)
+// and, on very wide screens, a small cloudlet high up.
 //
 // The HTML intro (title + cloud-shaped text box) covers the top-left of the
 // sky on wide screens and the whole top band on phones, so the cloud and the
@@ -72,7 +70,7 @@ const smooth = (a, b, v) => {
 }
 
 // Nothing in the sky moves. The big cumulus never did (repainting it every
-// frame is not cheap), and the sun's flare and the far cloudlets are static
+// frame is not cheap), and the sun's flare and the cloudlet are static
 // too: as the first animated things in the scene's paint order, their
 // spinning / drifting transforms made Chrome promote nearly everything drawn
 // after them (lawn hatching, trees, houses) into separate composited layers,
@@ -82,8 +80,8 @@ const smooth = (a, b, v) => {
 //
 // At night (html[data-night], see night.js) the sun gives way to the moon in
 // the same spot, stars come out, the upper haze bands go and the lowest one
-// turns into the town's warm glow over the horizon, the far radio mast shows
-// its red light, ground shadows soften to moonlight, the night-only lights
+// turns into the city's warm glow over the horizon, the city across the bay
+// lights up, ground shadows soften to moonlight, the night-only lights
 // appear (`.nt`: drawn in place by each component, hidden by day) and the
 // day / night switch crossfades as a view transition (night.js useNight).
 const N = 'html[data-night]'
@@ -241,24 +239,19 @@ function Cumulus({ x, y, s, seed, uid }) {
   )
 }
 
-// Small cloudlets: the same puff drawing at small scale, with no hatching or
-// belly band (static, like the rest of the sky). The far ones low over the ridge sit in the horizon haze, with
-// a lighter line and no creases; the higher one on very wide screens (`near`)
-// keeps the hero's colours and a few thin creases.
-const FAR_SHADE = mix(CLOUD_SHADE, SKY_BOTTOM, 0.22)
-const FAR_LIT = mix(CLOUD, SKY_BOTTOM, 0.1)
-
-function Cloudlet({ x, y, s, seed, near }) {
+// A small cloudlet: the same puff drawing at small scale, with no hatching
+// or belly band (static, like the rest of the sky) and a few thin creases.
+function Cloudlet({ x, y, s, seed }) {
   const L = cumulusLumps(x, y, s, seed, CLOUDLET_LUMPS)
   const shape = cumulusOutline(L, y, { seed, rise: 40 * s })
   const pf = puffs(L, { light: LIGHT, w: 0.6 + 1.6 * s, seed, rays: 40 })
   return (
     <g className="sky-cloud">
-      <path d={poly(shape)} fill={near ? CLOUD_SHADE : FAR_SHADE} />
-      <path d={pf.lit} fill={near ? CLOUD : FAR_LIT} />
+      <path d={poly(shape)} fill={CLOUD_SHADE} />
+      <path d={pf.lit} fill={CLOUD} />
       <path
         d={
-          (near ? pf.creases : '') +
+          pf.creases +
           outline(shape, {
             w: clamp(1 + 3.2 * s, 1.4, 4.2),
             light: LIGHT,
@@ -269,7 +262,6 @@ function Cloudlet({ x, y, s, seed, near }) {
           })
         }
         fill={INK}
-        opacity={near ? 1 : 0.8}
       />
     </g>
   )
@@ -370,44 +362,26 @@ function clearOfIntro(hero, introBox, sun, W, yMax, perch) {
   return best
 }
 
-// Small far-off cloudlets just over the ridge, plus (on very wide screens,
-// when the intro leaves room) one higher up between the intro and the hero,
-// narrowed or nudged left as needed to keep clear of both. At most two are
-// drawn.
+// A small cloudlet high up between the intro and the hero on very wide
+// screens, when the intro leaves room, narrowed or nudged left as needed to
+// keep clear of both. (The far ones that used to sit low over the ridge are
+// gone: the fog banks over the bay, Backdrop.js, have that spot now.)
 function farSlots(layout, introBox, hero) {
-  const { W, hy, t } = layout
-  const s = lerp(0.7, 1, t)
-  const slots = [
-    {
-      x: W * 0.36,
-      y: hy - 52 * s,
-      w: 120 * s,
-      seed: 41,
-    },
-    {
-      x: W * 0.68,
-      y: hy - 64 * s,
-      w: 96 * s,
-      seed: 47,
-    },
-  ]
+  const { W } = layout
   const extra = {
     x: W * 0.43,
     y: 190,
     w: 230,
-    near: true,
     seed: 31,
   }
   // the free sky between the intro (or the title column) and the hero,
   // with a little room on both sides
   const x0 = (introBox ? introBox.right : W * 0.3) + 40
   const x1 = hero.x + CUMULUS_BOX.left * hero.s - 40
-  if (W >= 1750 && x1 - x0 >= 160) {
-    extra.w = Math.min(extra.w, x1 - x0)
-    extra.x = clamp(extra.x, x0 + extra.w / 2, x1 - extra.w / 2)
-    slots[0] = extra
-  }
-  return slots.map((c) => ({ ...c, s: c.w / CL_W }))
+  if (W < 1750 || x1 - x0 < 160) return []
+  extra.w = Math.min(extra.w, x1 - x0)
+  extra.x = clamp(extra.x, x0 + extra.w / 2, x1 - extra.w / 2)
+  return [{ ...extra, s: extra.w / CL_W }]
 }
 
 // --------------------------------------------------------------------- sun
@@ -630,85 +604,6 @@ function starField(layout, introBox, moon, hero) {
   return { dots, sparks }
 }
 
-// --------------------------------------------------------------- far ridge
-
-/** A hazy far ridge along the horizon with a teal dot screen, a water tower
- * and a radio mast on the skyline. */
-function Ridge({ layout }) {
-  const { W, hy, t } = layout
-  const A = lerp(0.75, 1, t)
-  const r = rng(21)
-  const pts = [[-10, hy + 30, 1]]
-  let x = -10
-  while (x < W + 20) {
-    x += (60 + r() * 90) * A
-    pts.push([x, hy - (18 + r() * 42) * A])
-  }
-  pts.push([W + 20, hy + 30, 1])
-  const ridge = spline(pts, { closed: true, step: 14 })
-  const d = poly(ridge)
-  // the skyline only (for the ink), without the sides and bottom
-  const top = ridge.filter((p) => p[1] < hy + 4 && p[0] > -8 && p[0] < W + 8)
-  // a water tower and a radio mast standing on the skyline, either side of
-  // where the street vanishes (the only stretch of ridge that is never
-  // hidden behind the houses)
-  const groundAt = (gx) => {
-    let best = top[0]
-    for (const q of top)
-      if (Math.abs(q[0] - gx) < Math.abs(best[0] - gx)) best = q
-    return best[1] + 1.5
-  }
-  const s = 0.62 * A
-  const f = (v) => n1(v * s)
-  const tx = layout.cx + 48 * A
-  const ty = groundAt(tx) - 26 * s // underside of the tank
-  const tower =
-    `M${n1(tx - 14 * s)},${n1(ty)}h${f(28)}l${f(-3)},${f(-22)}h${f(-22)}Z` +
-    `M${n1(tx - 16 * s)},${n1(ty - 22 * s)}l${f(16)},${f(-10)}l${f(16)},${f(
-      10,
-    )}Z` +
-    `M${n1(tx - 11 * s)},${n1(ty)}l${f(-4)},${f(26)}h${f(3)}l${f(3)},${f(
-      -26,
-    )}Z` +
-    `M${n1(tx + 11 * s)},${n1(ty)}l${f(4)},${f(26)}h${f(-3)}l${f(-3)},${f(
-      -26,
-    )}Z` +
-    `M${n1(tx - 1 * s)},${n1(ty)}h${f(2)}v${f(26)}h${f(-2)}Z`
-  const mx = layout.cx - 64 * A
-  const my = groundAt(mx)
-  const mast =
-    `M${n1(mx - 1.2 * s)},${n1(my)}l${f(1.2)},${f(-70)}l${f(1.2)},${f(70)}Z` +
-    `M${n1(mx - 7 * s)},${n1(my - 48 * s)}h${f(14)}v${f(1.4)}h${f(-14)}Z` +
-    `M${n1(mx - 5 * s)},${n1(my - 36 * s)}h${f(10)}v${f(1.4)}h${f(-10)}Z`
-  return (
-    <>
-      <path d={d} fill={HILLS[0]} />
-      <path d={d} fill={`url(#${HT.teal})`} opacity="0.6" />
-      <path d={tower + mast} fill={RIDGE_PROPS} />
-      {/* the mast's red aviation light, at night */}
-      <circle
-        className="nt"
-        cx={n1(mx)}
-        cy={n1(my - 71 * s)}
-        r={n1(1.2 + 1.6 * s)}
-        {...own('#ff6b4f')}
-      />
-      <path
-        d={brush(top, {
-          w: 1.7,
-          taper: 0.04,
-          head: 0.4,
-          tail: 0.4,
-          press: 0.35,
-          seed: 4,
-        })}
-        fill={INK}
-        opacity="0.4"
-      />
-    </>
-  )
-}
-
 // --------------------------------------------------------------------- sky
 
 // Where the sun goes. Desktops (k ≥ 0.5) keep it high on the right. On phones
@@ -920,7 +815,12 @@ export const Sky = memo(function Sky({ layout, introBox = null }) {
         <Cloudlet key={c.seed} {...c} />
       ))}
 
-      <Ridge layout={layout} />
+      <Backdrop
+        layout={layout}
+        cloudY={clouds[0].y}
+        cloudL={clouds[0].x + CUMULUS_BOX.left * clouds[0].s}
+        cloudR={clouds[0].x + CUMULUS_BOX.right * clouds[0].s}
+      />
 
       {clouds.map((c) => (
         <Cumulus key={c.seed} {...c} uid={`sky-cu${c.seed}`} />
