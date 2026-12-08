@@ -35,6 +35,7 @@ import { spots } from './Props'
 
 const CURB_H = 0.16 // curb (and sidewalk) height above the asphalt
 const SLAB = 1.7 // sidewalk slab length in world units
+const CURB_RED = '#c2483a' // a fire-zone curb, sun-faded
 
 // Clip a polygon to the rectangle [x0, x1] × [y0, y1] (Sutherland–Hodgman),
 // so hatching laid over ground that runs far off screen (the lawns reach out
@@ -108,6 +109,7 @@ export const Road = memo(function Road({ layout }) {
     [S.can.x, S.can.z],
     [S.hydrant.x, S.hydrant.z],
     [S.cat.x, S.cat.z],
+    ...layout.trees.filter((t) => t.id[0] === 'T').map((t) => [t.x, t.z]),
   ]
   const nearProp = (x, z) =>
     feet.some(([fx, fz]) => Math.hypot(x - fx, z - fz) < 0.8)
@@ -386,6 +388,51 @@ export const Road = memo(function Road({ layout }) {
     ])
   }
 
+  // ------------------------------------------------------------ tree wells
+  // San Francisco street trees grow out of a square of dirt cut into the
+  // sidewalk by the curb, with a concrete lip round it. (The big trees out
+  // past the near houses on ultrawide screens stand in the yards.)
+  let wells = ''
+  let wellDark = ''
+  for (const t of layout.trees) {
+    if (t.id[0] !== 'T') continue
+    const hw = 0.42 * lat
+    const hl = 0.55
+    const y = CURB_H * 0.55
+    wells += quad(t.x - hw, t.x + hw, t.z - hl, t.z + hl, y)
+    // the lip's inner shadow along the far and the street-side edge
+    wellDark += quad(t.x - hw, t.x + hw, t.z + hl - 0.12, t.z + hl, y)
+    const near = ppu(t.z)
+    if (near < 5) continue
+    const w = Math.max(0.03, 0.9 / near)
+    ink +=
+      along(t.x - hw, t.z - hl, t.z + hl, w, CURB_H) +
+      along(t.x + hw, t.z - hl, t.z + hl, w, CURB_H) +
+      across(t.x - hw, t.x + hw, t.z - hl, Math.max(0.5, near * 0.03), CURB_H) +
+      across(t.x - hw, t.x + hw, t.z + hl, Math.max(0.5, near * 0.03), CURB_H)
+  }
+
+  // ------------------------------------------------------------ red curb
+  // The curb either side of the hydrant is painted red (no parking), the way
+  // San Francisco does it, worn back to concrete in a few spots.
+  const hyd = S.hydrant
+  const rz0 = hyd.z - 2.2
+  const rz1 = hyd.z + 2.6
+  const redTop = quad(road, curb, rz0, rz1, CURB_H + 0.002)
+  const redFace = poly([
+    P(road, 0, rz0),
+    P(road, CURB_H, rz0),
+    P(road, CURB_H, rz1),
+    P(road, 0, rz1),
+  ])
+  let worn = ''
+  for (let i = 0; i < 4; i++) {
+    const z = rz0 + 0.5 + rc() * (rz1 - rz0 - 1)
+    const l = 0.15 + rc() * 0.35
+    const x0 = road + (curb - road) * (0.15 + rc() * 0.4)
+    worn += quad(x0, x0 + (curb - road) * 0.3, z, z + l, CURB_H + 0.004)
+  }
+
   // ------------------------------------------------------------ road
   const asphalt = quad(-road, road, zNear, zz)
   // patched asphalt: blocky darker slabs, slightly askew, inked at the edges
@@ -558,11 +605,16 @@ export const Road = memo(function Road({ layout }) {
       />
       <path d={doorPaths} fill={PATH} />
       <path d={walkL + walkR} fill={SIDEWALK} />
+      {wells && <path d={wells} fill={mix(DIRT, GRASS_SHADE, 0.35)} />}
+      {wellDark && <path d={wellDark} fill={INK} opacity="0.35" />}
       {stains && <path d={stains} fill={SIDEWALK_SHADE} opacity="0.35" />}
       <path d={curbTop} fill={CURB} />
       <path d={faceL} fill={litOf(CURB, 0.2)} />
       <path d={faceR} fill={shadowOf(CURB, 0.45)} />
       <path d={chips} fill={SIDEWALK_SHADE} />
+      <path d={redTop} fill={CURB_RED} />
+      <path d={redFace} fill={shadowOf(CURB_RED, 0.4)} />
+      <path d={worn} fill={CURB} opacity="0.85" />
       <path d={asphalt} fill={ROAD} />
       <path d={patches} fill={ROAD_SHADE} />
       <path
