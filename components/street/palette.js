@@ -123,16 +123,115 @@ export const MIKE = {
 // whatever it lands on (asphalt, concrete, grass) with the right hue.
 export const CAST = 0.56
 
-// One entry per house colourway. `wall` is the main paint, `roof` the
-// shingles, `trim` the window/fascia paint, `door` the door, `sign` the yard
-// sign's paint accent (the Work / Around the web plywood signs).
+// San Francisco's painted ladies: one entry per house colourway, each a
+// body colour and three or four trim colours, sun-faded to sit in the
+// Golden Afternoon palette. `wall` is the body paint, `trim` the main trim
+// (window casings, cornice, bay edges), `accent` the second trim (brackets,
+// panels, sashes, the cornice frieze), `deep` the third, darkest one (door
+// panels, recesses picked out, dentils), `roof` a Queen Anne's shingles and
+// turret cap, `door` the front door and `sign` the yard sign's paint accent
+// (the Work / Around the web plywood signs, and the cards).
+export const LAVENDER = '#a897c4'
+export const ROSE = '#dc9a92'
+export const MINT = '#9fcbb0'
+export const BUTTER = '#efd581'
+export const PERIWINKLE = '#8ea9d3'
+export const PEACH = '#efb486'
+export const PLUM = '#6d4566'
+export const FOREST = '#3f5f4a'
+export const GOLD = '#d8a53b'
+export const IVORY = '#f4ead0'
 export const HOUSES = [
-  { wall: TEAL, trim: CREAM, roof: RUST, door: MUSTARD, sign: '#2f6f8a' },
-  { wall: MUSTARD, trim: CREAM, roof: SLATE, door: BRICK, sign: SIGNAL },
-  { wall: SAGE, trim: CREAM, roof: BRICK_SH, door: RUST, sign: RUST },
-  { wall: BRICK, trim: CREAM, roof: SLATE, door: TEAL, sign: '#3d6b49' },
-  { wall: DENIM, trim: CREAM, roof: SLATE, door: MUSTARD, sign: '#b0442f' },
-  { wall: CREAM, trim: '#f6efd9', roof: TEAL, door: DENIM, sign: DENIM },
+  {
+    wall: TEAL,
+    trim: IVORY,
+    accent: GOLD,
+    deep: BRICK,
+    roof: RUST,
+    door: MUSTARD,
+    sign: '#2f6f8a',
+  },
+  {
+    wall: BUTTER,
+    trim: IVORY,
+    accent: SAGE,
+    deep: BRICK,
+    roof: SLATE,
+    door: BRICK,
+    sign: SIGNAL,
+  },
+  {
+    wall: LAVENDER,
+    trim: IVORY,
+    accent: GOLD,
+    deep: PLUM,
+    roof: SLATE,
+    door: PLUM,
+    sign: '#6b3f6a',
+  },
+  {
+    wall: MINT,
+    trim: IVORY,
+    accent: ROSE,
+    deep: '#3d6b5a',
+    roof: BRICK_SH,
+    door: '#3d6b5a',
+    sign: '#3d6b49',
+  },
+  {
+    wall: ROSE,
+    trim: IVORY,
+    accent: TEAL,
+    deep: '#7a2e3a',
+    roof: SLATE,
+    door: '#7a2e3a',
+    sign: '#b0442f',
+  },
+  {
+    wall: PERIWINKLE,
+    trim: IVORY,
+    accent: GOLD,
+    deep: DENIM_SH,
+    roof: SLATE,
+    door: DENIM_SH,
+    sign: DENIM,
+  },
+  {
+    wall: SAGE,
+    trim: IVORY,
+    accent: ROSE,
+    deep: FOREST,
+    roof: BRICK_SH,
+    door: RUST,
+    sign: RUST,
+  },
+  {
+    wall: PEACH,
+    trim: IVORY,
+    accent: TEAL,
+    deep: BRICK_SH,
+    roof: TEAL_SH,
+    door: TEAL_SH,
+    sign: '#b5652f',
+  },
+  {
+    wall: MUSTARD,
+    trim: CREAM,
+    accent: BRICK,
+    deep: SLATE,
+    roof: SLATE,
+    door: BRICK,
+    sign: SIGNAL,
+  },
+  {
+    wall: CREAM,
+    trim: IVORY,
+    accent: TEAL,
+    deep: DENIM,
+    roof: TEAL,
+    door: DENIM,
+    sign: DENIM,
+  },
 ]
 
 // Shared halftone screens. Sky renders these ONCE inside the scene SVG's

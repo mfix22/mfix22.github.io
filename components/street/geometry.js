@@ -21,15 +21,38 @@ const WORLD = {
   roadHalf: 3.4, // half the asphalt width
   curb: 0.3,
   sidewalk: 1.7,
-  lawn: 2.6, // front yard between the sidewalk and the house wall
-  houseWidth: 6.6, // sideways extent of a house
-  houseDepth: 6.4, // extent along the street
-  gap: 3.6, // space between neighbouring houses (trees live here)
+  lawn: 2.2, // front setback between the sidewalk and the facade (the stoops)
+  houseWidth: 8.4, // sideways extent of a house (how deep the lot runs back)
+  houseDepth: 7.2, // extent along the street: a 25-foot San Francisco lot
+  gap: 0, // the row houses stand shoulder to shoulder
   firstZ: 10, // nearest house front on the left
   stagger: 3.4, // right side is shifted back so the street isn't mirrored
-  perSide: 7,
+  perSide: 10,
   camH: 3.6,
 }
+
+// San Francisco Victorians, one style per house (house.variant):
+//   0 Italianate: a flat false front with a bracketed cornice and a slanted
+//     two-storey bay window
+//   1 Stick (Eastlake): a squared bay topped by its own little false gable,
+//     lots of vertical trim
+//   2 Queen Anne: a gable facing the street, a round corner turret with a
+//     witch's-hat roof
+//   3 Edwardian: a garage tucked into the raised basement, a rounded bay and
+//     a plain parapet
+// house.cottage marks a one-storey Italianate cottage (the nearest left
+// house, so its cornice stays under the intro cloud).
+export const STYLES = ['italianate', 'stick', 'queenAnne', 'edwardian']
+// The rows, nearest first, so neighbours never repeat and the two houses
+// with sections (7 on the left, 8 on the right) are a cottage and a Queen
+// Anne.
+const ROW = {
+  [-1]: [0, 1, 2, 0, 3, 1, 2, 0, 3, 1],
+  [1]: [2, 1, 0, 3, 2, 0, 1, 3, 0, 2],
+}
+// Heights in world units (metres): the cornice / eave line above the ground.
+// A raised basement (the garage, or the stoop's height) is part of it.
+const WALL_H = { cottage: 6.0, 0: 9.2, 1: 9.4, 2: 8.4, 3: 8.8 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const lerp = (a, b, t) => a + (b - a) * t
@@ -87,17 +110,32 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
   const stroke = (z, k = 1) => clamp((f / z) * 0.055 * k, 0.6 * k, 4.2 * k)
 
   // ---------------------------------------------------------------- houses
+  // Two rows of attached Victorians, each house on its own narrow lot with
+  // its facade (bays, stoop, front door) facing the street at x = xInner and
+  // its side wall facing the camera at z = zFront (only the nearest house in
+  // a row shows that wall, plus any upper storey that clears a shorter
+  // neighbour: the stepped roofline).
   const houses = []
   for (const side of [-1, 1]) {
     for (let i = 0; i < WORLD.perSide; i++) {
       const seed = i * 2 + (side > 0 ? 1 : 0)
       const zFront =
         WORLD.firstZ + i * (houseDepth + gap) + (side > 0 ? WORLD.stagger : 0)
-      // The nearest left house is a bungalow so its roof stays under the intro cloud.
-      const twoStorey = side < 0 && i === 0 ? false : rand(seed + 4) > 0.45
-      const wallH = twoStorey ? 5.4 : 3.6
-      const roofRise = lerp(2.2, 3.2, rand(seed + 9))
-      const doorZ = zFront + houseDepth * lerp(0.35, 0.6, rand(seed + 2))
+      const variant = ROW[side][i]
+      // The nearest left house is a one-storey cottage so its cornice stays
+      // under the intro cloud.
+      const cottage = side < 0 && i === 0
+      const wallH =
+        (cottage ? WALL_H.cottage : WALL_H[variant]) +
+        (cottage ? 0 : lerp(-0.25, 0.35, rand(seed + 4)))
+      // a Queen Anne's street gable (the others have flat roofs behind their
+      // false fronts)
+      const roofRise =
+        variant === 2 && !cottage ? lerp(2.6, 3.2, rand(seed + 9)) : 0
+      // The entry and its stoop sit at one end of the facade, the bay at the
+      // other; most entries are at the far end (the bay faces the camera).
+      const entryFar = rand(seed + 2) > 0.3
+      const doorZ = zFront + houseDepth * (entryFar ? 0.8 : 0.2)
       const signZ = zFront + houseDepth * 0.12
       const signX = side * (bands.sidewalk + 0.9 * lat)
       const [sx, sy] = project(signX, 0, signZ)
@@ -106,15 +144,19 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
         side,
         index: i,
         seed,
-        // Street number on the gable and on the card plate: odd on the left,
-        // even on the right, counting away from the camera, so the three
-        // houses that carry sections (L0, R0, L1) are 7, 8 and 9.
+        // Street number over the door and on the card plate: odd on the
+        // left, even on the right, counting away from the camera, so the
+        // three houses that carry sections (L0, R0, L1) are 7, 8 and 9.
         number: side === -1 ? 7 + 2 * i : 8 + 2 * i,
-        // Main house style: 0 cottage, 1 porch, 2 dormer, 3 bay.
-        variant: (i + (side > 0 ? 2 : 0)) % 4,
-        // Secondary details (awning colour, attic window, ...).
+        variant,
+        style: cottage ? 'cottage' : STYLES[variant],
+        cottage,
+        // Secondary details (window dressing, cresting, trim colour order...).
         detail: Math.floor(rand(seed + 1) * 4),
-        twoStorey,
+        // (kept for older callers: everything but the cottage is two storeys
+        // over a raised basement)
+        twoStorey: !cottage,
+        entryFar,
         zFront,
         zBack: zFront + houseDepth,
         xInner: side * bands.houseInner,
@@ -122,7 +164,7 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
         wallH,
         roofRise,
         doorZ,
-        colors: HOUSES[seed % HOUSES.length],
+        colors: HOUSES[(i * 3 + (side > 0 ? 1 : 0)) % HOUSES.length],
         sign: { x: sx, y: sy, z: signZ, scale: pxPerUnit(signZ) },
         section: null, // index into the page's sections when the house is "interactive"
       })
@@ -147,30 +189,32 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
   })
 
   // ----------------------------------------------------------------- trees
+  // San Francisco street trees grow out of little wells in the sidewalk by
+  // the curb, not in a lawn: a few small ones, spaced out so the Victorians
+  // behind them still show, never on top of a pole or in front of a house
+  // with a yard sign.
   const trees = []
-  houses.forEach((h) => {
-    // A street tree in the gap behind every house, on the lawn strip.
-    const z = h.zBack + gap * 0.5
-    trees.push({
-      id: `T${h.id}`,
-      x: h.side * (bands.sidewalk + lawn * 0.55),
-      z,
-      height: lerp(5.2, 7.4, rand(h.seed + 21)),
-      variant: Math.floor(rand(h.seed + 22) * 3),
-      seed: h.seed,
-    })
-    // And a big backyard tree peeking over some of the roofs.
-    if (rand(h.seed + 30) > 0.45) {
+  const poleZ = (side) =>
+    Array.from({ length: 5 }, (_, i) => 9 + i * 16 + (side > 0 ? 8 : 0))
+  for (const side of [-1, 1]) {
+    const row = houses.filter((h) => h.side === side)
+    const at = side < 0 ? [2, 5, 8] : [1, 4, 7]
+    at.forEach((i) => {
+      const h = row[i]
+      if (!h) return
+      let z = h.zFront
+      // step clear of a utility pole
+      for (const pz of poleZ(side)) if (Math.abs(z - pz) < 2.2) z = pz + 2.4
       trees.push({
-        id: `B${h.id}`,
-        x: h.side * (bands.houseOuter + 1.5),
-        z: h.zBack + 1.2,
-        height: lerp(8, 10.5, rand(h.seed + 31)),
-        variant: Math.floor(rand(h.seed + 32) * 3),
-        seed: h.seed + 100,
+        id: `T${h.id}`,
+        x: side * (bands.curb + 0.62 * lat),
+        z,
+        height: lerp(4.6, 5.8, rand(h.seed + 21)),
+        variant: Math.floor(rand(h.seed + 22) * 3),
+        seed: h.seed,
       })
-    }
-  })
+    })
+  }
 
   // Ultrawide screens show a lot of lawn out beyond the nearest houses: a big
   // tree or two there keeps it from looking bare. (Only the ones that land on
