@@ -70,6 +70,11 @@ export const SLATE_SH = '#2f3638'
 export const WOOD_SH = '#5a4334'
 export const GLASS_SH = '#5d7f80'
 
+// ------------------------------------------------------------ the bay
+// San Francisco Bay, where the street runs down to the water (Road paints
+// the near water up to the horizon, Backdrop the far shore above it).
+export const BAY = '#74a7ad'
+
 // ---------------------------------------------------------------- accents
 export const CAP_RED = '#dc3a2b' // Mike's cap
 export const SIGNAL = '#d8352a' // signal red: underlines, stencils, sole stripe

@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { brush, densify, hatch, hazed, inkWeight, n1, poly, rng } from './ink'
 import {
+  BAY,
   CURB,
   DIRT,
   GRASS,
@@ -36,6 +37,7 @@ import { spots } from './Props'
 const CURB_H = 0.16 // curb (and sidewalk) height above the asphalt
 const SLAB = 1.7 // sidewalk slab length in world units
 const CURB_RED = '#c2483a' // a fire-zone curb, sun-faded
+const SHORE = 3 // how far past the last houses the street meets the bay
 
 // Clip a polygon to the rectangle [x0, x1] × [y0, y1] (Sutherland–Hodgman),
 // so hatching laid over ground that runs far off screen (the lawns reach out
@@ -90,7 +92,10 @@ export const Road = memo(function Road({ layout }) {
   const curb = bands.curb
   const walk = bands.sidewalk
   const r = rng(31)
-  const zz = Math.min(zFar, 400)
+  // The street runs down to the bay: the road, the sidewalks and the yards
+  // stop at a seawall a few metres past the last houses, and water reaches
+  // from there to the horizon.
+  const zz = Math.min(zFar, Math.max(...houses.map((h) => h.zBack)) + SHORE)
   // the visible ground, plus a small margin
   const onScreen = (pts) => clipRect(pts, -4, hy, W + 4, H + 4)
   // details of the sidewalk cracks (their own stream, so the main one, and
@@ -243,7 +248,7 @@ export const Road = memo(function Road({ layout }) {
   let cracks = ''
   let weeds = ''
   let stains = ''
-  for (let z = 4; z < 90; z += SLAB) {
+  for (let z = 4; z < zz - 1; z += SLAB) {
     // screen gap between neighbouring joints; stop drawing them once they
     // would crowd into a ladder ("rail ties"), and keep each joint to ~20%
     // of that gap so far slabs read as concrete, not track
@@ -498,7 +503,7 @@ export const Road = memo(function Road({ layout }) {
   // jeans; now only his contact shadow is under his feet.
   const toeZ = layout.groundZ(mike.y + mike.height * 0.012)
   let dashes = ''
-  for (let z = 2.2; z < 120; z += 6) {
+  for (let z = 2.2; z < zz - 2.8; z += 6) {
     const w = 0.13
     const l = z < toeZ && z + 2.8 > toeZ ? toeZ - z : 2.8
     const bite = r()
@@ -555,6 +560,15 @@ export const Road = memo(function Road({ layout }) {
     seed: 71,
   })
 
+  // ------------------------------------------------------------ the bay
+  // A screen band from the horizon down to the seawall's line, so the water
+  // runs out under the backdrop's far shore with no seam; a lighter lip of
+  // concrete and an ink line along the seawall where the street ends.
+  const shoreY = P(0, 0, zz)[1]
+  const bay = `M0,${n1(hy - 0.5)}H${n1(W)}V${n1(shoreY + 0.6)}H0Z`
+  const seawall = quad(-walk - 60, walk + 60, zz - 0.5, zz, CURB_H)
+  ink += across(-walk - 60, walk + 60, zz, 0.9, CURB_H)
+
   // ------------------------------------------------------------ ink edges
   // sidewalk back edge, curb back, curb nose and gutter on both sides
   const INKW = 0.05
@@ -593,6 +607,8 @@ export const Road = memo(function Road({ layout }) {
         height={n1(H - hy + 0.5)}
         fill="url(#rd-grass)"
       />
+      <path d={bay} fill={hazed(BAY, 300)} />
+      <path d={seawall} fill={CURB} />
       <path d={dry} fill={mix(GRASS_LIT, DIRT, 0.35)} />
       <path d={clump} fill={GRASS_SHADE} opacity="0.7" />
       <path

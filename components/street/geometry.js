@@ -22,7 +22,10 @@ const WORLD = {
   curb: 0.3,
   sidewalk: 1.7,
   lawn: 2.2, // front setback between the sidewalk and the facade (the stoops)
-  houseWidth: 8.4, // sideways extent of a house (how deep the lot runs back)
+  // sideways extent of a house: San Francisco houses run a long way back
+  // on their lots, so the nearest side walls reach out past the screen edges
+  // instead of opening onto empty yards
+  houseWidth: 18,
   houseDepth: 7.2, // extent along the street: a 25-foot San Francisco lot
   gap: 0, // the row houses stand shoulder to shoulder
   firstZ: 10, // nearest house front on the left
@@ -40,14 +43,14 @@ const WORLD = {
 //     witch's-hat roof
 //   3 Edwardian: a garage tucked into the raised basement, a rounded bay and
 //     a plain parapet
-// house.cottage marks a one-storey Italianate cottage (the nearest left
-// house, so its cornice stays under the intro cloud).
+// house.cottage marks a one-storey Italianate cottage (the two nearest left
+// houses, so their cornices stay under the intro cloud).
 export const STYLES = ['italianate', 'stick', 'queenAnne', 'edwardian']
 // The rows, nearest first, so neighbours never repeat and the two houses
 // with sections (7 on the left, 8 on the right) are a cottage and a Queen
 // Anne.
 const ROW = {
-  [-1]: [0, 1, 2, 0, 3, 1, 2, 0, 3, 1],
+  [-1]: [0, 0, 0, 2, 3, 1, 2, 0, 3, 1],
   [1]: [2, 1, 0, 3, 2, 0, 1, 3, 0, 2],
 }
 // Heights in world units (metres): the cornice / eave line above the ground.
@@ -121,13 +124,16 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
       const seed = i * 2 + (side > 0 ? 1 : 0)
       const zFront =
         WORLD.firstZ + i * (houseDepth + gap) + (side > 0 ? WORLD.stagger : 0)
-      const variant = ROW[side][i]
-      // The nearest left house is a one-storey cottage so its cornice stays
-      // under the intro cloud.
-      const cottage = side < 0 && i === 0
-      const wallH =
-        (cottage ? WALL_H.cottage : WALL_H[variant]) +
-        (cottage ? 0 : lerp(-0.25, 0.35, rand(seed + 4)))
+      // On tall phones the bulletin board's flyer stands right in front of
+      // house 8, so it is an Italianate there: a Queen Anne's turret would
+      // just poke its cap up over the board.
+      const variant = side > 0 && i === 0 && t < 0.1 ? 0 : ROW[side][i]
+      // The two nearest left houses are one-storey cottages so their
+      // cornices stay under the intro cloud (the second a step taller).
+      const cottage = side < 0 && i <= 1
+      const wallH = cottage
+        ? WALL_H.cottage + 0.45 * i
+        : WALL_H[variant] + lerp(-0.25, 0.35, rand(seed + 4))
       // a Queen Anne's street gable (the others have flat roofs behind their
       // false fronts)
       const roofRise =
@@ -153,9 +159,6 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
         cottage,
         // Secondary details (window dressing, cresting, trim colour order...).
         detail: Math.floor(rand(seed + 1) * 4),
-        // (kept for older callers: everything but the cottage is two storeys
-        // over a raised basement)
-        twoStorey: !cottage,
         entryFar,
         zFront,
         zBack: zFront + houseDepth,
@@ -200,7 +203,8 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
     const row = houses.filter((h) => h.side === side)
     const at = side < 0 ? [2, 5, 8] : [1, 4, 7]
     at.forEach((i) => {
-      const h = row[i]
+      // (the next house along if this one has a yard sign)
+      const h = [row[i], row[i + 1]].find((q) => q && q.section == null)
       if (!h) return
       let z = h.zFront
       // step clear of a utility pole
@@ -214,27 +218,6 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
         seed: h.seed,
       })
     })
-  }
-
-  // Ultrawide screens show a lot of lawn out beyond the nearest houses: a big
-  // tree or two there keeps it from looking bare. (Only the ones that land on
-  // screen: every tree is ~40-60 SVG elements.)
-  if (aspect > 1.9) {
-    for (const side of [-1, 1]) {
-      const near = houses.find((h) => h.side === side && h.index === 0)
-      const spots = side < 0 ? [3] : [3, 8.5]
-      spots.forEach((out, i) => {
-        const seed = 200 + i * 2 + (side > 0 ? 1 : 0)
-        trees.push({
-          id: `O${side < 0 ? 'L' : 'R'}${i}`,
-          x: side * (bands.houseOuter + out + 1.6 * rand(seed + 40)),
-          z: near.zFront + 0.6 + 1.4 * rand(seed + 41),
-          height: lerp(6.6, 8.6, rand(seed + 42)),
-          variant: Math.floor(rand(seed + 43) * 3),
-          seed,
-        })
-      })
-    }
   }
 
   // ------------------------------------------------------------ lamp posts
