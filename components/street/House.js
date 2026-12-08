@@ -3,15 +3,13 @@ import {
   LIGHT,
   SUN_GROUND,
   area,
+  blob,
   brush,
   circle,
   circlePts,
   clamp,
   densify,
-  edge,
   edges,
-  flicks,
-  formShadow,
   hatch,
   hazed,
   inkWeight,
@@ -22,11 +20,10 @@ import {
   rng,
 } from './ink'
 import {
-  BRICK,
-  BRICK_SH,
   CREAM,
   GLASS,
   GLASS_SH,
+  HT,
   INK,
   LEAF,
   LEAF_SHADE,
@@ -36,34 +33,36 @@ import {
   NIGHT_WARM,
   NIGHT_WARM_HOT,
   RUST,
-  SIGNAL,
   SLATE,
-  SLATE_SH,
-  WOOD,
-  WOOD_SH,
   litOf,
   mix,
   shadowOf,
 } from './palette'
 
-// A house on the street, drawn like a page from a comic: true one-point
-// perspective (every vertex goes through layout.project) but with attitude.
-// The walls lean a degree or so, the ridge sags, the windows sit a little
-// crooked, and the street wall of a right-hand house stands in one hard
-// shadow with hatching. Up close it gets lived in: clapboard, chipped paint,
-// a crooked blind, a window AC with a rust drip, a gutter and drainpipe, a TV
-// aerial, a satellite dish, a door canopy and cracked steps.
+// A San Francisco Victorian on the street, drawn like a page from a comic:
+// true one-point perspective (every vertex goes through layout.project), with
+// brush ink, spot blacks and one hard shadow tone per surface.
 //
-// The gable end faces the camera (z = zFront) and the long wall with the
-// front door faces the street (x = xInner). The light is a low sun at the
-// upper right: gables take warm grazing light, right-hand street walls and
-// roof slopes face away from it and go into shadow, left-hand ones face it.
+// The houses stand shoulder to shoulder on narrow lots. Each one's facade
+// (bay window, stoop, front door, cornice) faces the street on the plane
+// x = xInner and recedes toward the vanishing point; its side wall faces the
+// camera at z = zFront and only really shows on the nearest house of a row,
+// or above a shorter neighbour (the stepped roofline). The light is a low sun
+// at the upper right: left-hand facades face it, right-hand ones stand in one
+// hard shadow with hatching, and the camera-facing planes (side walls, bay
+// sides, brackets) take warm grazing light.
 //
-// house.variant picks the main style (0 cottage with shutters and a window
-// box, 1 porch, 2 dormer, 3 bay window), house.detail the secondary bits
-// (window dressing, attic vent, canopy colour, dish) and house.twoStorey the
-// height. Every part that shares a style is batched into ONE <path>, so a
-// hero house stays near 45 elements and a far one near 20 (lodOf()).
+// house.style picks the house: an Italianate (bracketed cornice on a flat
+// false front, slanted bay, pedimented and arched window hoods, a portico on
+// columns) or its one-storey cottage, a Stick (squared bay under a false
+// gable with a sunburst, ears on the window heads, a hood on brackets), a
+// Queen Anne (a fish-scale gable to the street, a round corner turret with a
+// witch's hat, turned porch posts) or an Edwardian (a garage in the raised
+// basement, a rounded bay, a dentil cornice, classical columns). Up close it
+// gets lived in: siding, chipped paint, a crooked blind, ivy, a drainpipe.
+//
+// Everything of one style in one layer is batched into ONE <path>, so a hero
+// house stays near 60 elements and a far one near 12 (lodOf()).
 
 // Emitted once per scene by Sky (inside its <style>). The highlighted house
 // warms its window glass (no glow, no blur) and does a gentle bounce.
@@ -89,23 +88,222 @@ html[data-night] .hs-on .hs-spill{opacity:.34}
 // (warm glass, a hot slab where the day's sky glare was, and light spilling
 // round the frame onto the wall and sill as a flat wash plus a halftone
 // screen), one window down the street has the TV on, every porch light burns
-// with a pool of light on the lawn in front of the door, and a hovered house
-// lights up every window. The day drawing is untouched: the lit glass is
-// simply batched apart from the dark (same day colour), and the spill is
-// night-only (class `nt`, see Sky.js).
+// with a pool of light at the foot of the stoop, and a hovered house lights
+// up every window. The day drawing is untouched: the lit glass is simply
+// batched apart from the dark (same day colour), and the spill is night-only
+// (class `nt`, see Sky.js).
 const TV_HOUSE = 'R0'
 const TV_WIN = 1
+// Props.js ties its service drop off on this house, at
+// [xInner + 0.1, wallH - 0.3, zFront + 0.05]
+const DROP_HOUSE = 'R0'
 
-// Wind a polygon counter-clockwise, so overlapping light shapes in one path
-// merge instead of cancelling.
-const ccw = (pts) => (area(pts) < 0 ? pts.slice().reverse() : pts)
+// Colours only the houses use.
+const GOLD_LEAF = '#e9be55' // the house numbers gilded on the transom
+const STEP = '#cdbf9f' // painted stoop treads
+const BLIND = '#e8dcb8'
+const PLANT = '#5f8b3e'
 
-const OV = 0.45 // roof overhang
-const T = 0.3 // roof thickness
-const DORMER_H = 0.8 // dormer front wall height
-const DORMER_APEX = 0.4
-const BAY_TOP = 2.4
-const BAY_RISE = 0.38
+const TAU = Math.PI * 2
+
+// ------------------------------------------------------------------ plan
+//
+// All sizes in metres. Plan points are [z, d]: z along the street, d out from
+// the facade toward the street (negative is into the lot). Lateral sizes are
+// "design" metres that layout.lat squeezes on narrow screens, like the bands.
+
+// Per style: B the raised basement (the floor of the first storey, so also
+// the stoop's height), cH the frieze + cornice band under the top, cp how far
+// the cornice's crown projects, the bay and its width along the facade, the
+// window sills' height over each floor and the window heads.
+const STYLE = {
+  cottage: { B: 1.35, cH: 1.15, cp: 0.5, bay: 'canted', bw: 3.5, sill: 0.65 },
+  italianate: {
+    B: 1.6,
+    cH: 1.35,
+    cp: 0.55,
+    bay: 'canted',
+    bw: 3.7,
+    sill: 0.75,
+  },
+  stick: { B: 1.6, cH: 1.15, cp: 0.42, bay: 'square', bw: 3.3, sill: 0.75 },
+  queenAnne: { B: 1.5, cH: 0.6, cp: 0.3, bay: 'turret', bw: 2.4, sill: 0.75 },
+  edwardian: { B: 2.45, cH: 0.95, cp: 0.34, bay: 'round', bw: 3.6, sill: 0.55 },
+}
+const BAY_D = 0.85 // how far a bay stands out from the facade
+const CROWN = 0.42 // the cornice's projecting crown
+const RET = 1.4 // the false front (and its cornice) returns this far along the side wall
+const STOOP_HW = 0.72 // half the stoop's width
+const LANDING = 0.5 // the stoop's top landing in front of the door
+const RAIL = 0.85 // the stoop's cheek walls stand this high over the steps
+const CHEEK = 0.2 // ...and are this thick
+const OVR = 0.35 // a Queen Anne's gable roof overhangs the facade this far
+const OVZ = 0.4 // ...and its side walls this far
+const RIDGE = 4.2 // the gable roof covers the front rooms, flat behind
+const TURRET_R = 1.2
+const DRUM = 1.0 // the turret rises this far over the eave before its cap
+const CAP = 2.7 // the witch's hat
+const CAP_OV = 0.2 // ...and its eave overhangs the drum this far
+
+// Offset a plan polyline outward (to the left of its direction) by o, with
+// mitred corners.
+function offsetLine(pts, o) {
+  const nrm = (p, q) => {
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1
+    return [-(q[1] - p[1]) / l, (q[0] - p[0]) / l]
+  }
+  return pts.map((p, i) => {
+    const n1 = i > 0 ? nrm(pts[i - 1], p) : nrm(p, pts[i + 1])
+    const n2 = i < pts.length - 1 ? nrm(p, pts[i + 1]) : n1
+    let mx = n1[0] + n2[0]
+    let my = n1[1] + n2[1]
+    const ml = Math.hypot(mx, my) || 1
+    mx /= ml
+    my /= ml
+    const k = 1 / Math.max(0.5, mx * n1[0] + my * n1[1])
+    return [p[0] + mx * o * k, p[1] + my * o * k]
+  })
+}
+
+/** Everything about a house's shape, shared by the drawing, its shadow and its roof outline. */
+function planOf(layout, house) {
+  const st = STYLE[house.style]
+  const { zFront: z0, zBack: z1, wallH } = house
+  const W = Math.abs(house.xOuter - house.xInner) / layout.lat
+  const lawn = (layout.bands.houseInner - layout.bands.sidewalk) / layout.lat
+  const qa = st.bay === 'turret'
+  const B = st.B
+  const top = wallH - st.cH // the frieze sits on this line
+  const f2 = house.cottage ? top : B + (top - B) / 2
+  // the bay at one end of the facade, the entry at the other
+  const nearBay = house.entryFar
+  const pad = qa ? 0.25 : 0.42
+  const za = nearBay ? z0 + pad : z1 - pad - st.bw
+  const zb = za + st.bw
+  const bd = BAY_D
+  let bay = null
+  if (st.bay === 'canted')
+    bay = [
+      [za, 0],
+      [za + bd, bd],
+      [zb - bd, bd],
+      [zb, 0],
+    ]
+  else if (st.bay === 'square')
+    bay = [
+      [za, 0],
+      [za, bd],
+      [zb, bd],
+      [zb, 0],
+    ]
+  else if (st.bay === 'round') {
+    // a segment of a circle: the bay's chord on the facade, bd out at the middle
+    const h = st.bw / 2
+    const R = (h * h + bd * bd) / (2 * bd)
+    const a0 = Math.asin(h / R)
+    const zc = (za + zb) / 2
+    bay = []
+    for (let i = 0; i <= 8; i++) {
+      const a = -a0 + (2 * a0 * i) / 8
+      bay.push([zc + R * Math.sin(a), bd - R + R * Math.cos(a)])
+    }
+  }
+  // the wall line under the cornice, from the end of the return on the side
+  // wall round the corner and along the facade (and round the bay)
+  const wallLine = [[z0, -RET], [z0, 0], ...(bay || []), [z1, 0]]
+  const crownLine = qa ? null : offsetLine(wallLine, st.cp)
+  const n = Math.max(5, Math.round(B / 0.19))
+  const ze = house.doorZ
+  return {
+    st,
+    qa,
+    W,
+    lawn,
+    B,
+    top,
+    f2,
+    nearBay,
+    za,
+    zb,
+    bd,
+    bay,
+    wallLine,
+    crownLine,
+    ze,
+    // the flat roof behind a false front is lower than the cornice
+    sideTop: qa ? wallH : st.bay === 'round' ? wallH - 0.4 : wallH - 0.75,
+    turret: qa
+      ? {
+          zc: za + TURRET_R,
+          dc: -0.15,
+          r: TURRET_R,
+          top: wallH + DRUM,
+          apex: wallH + DRUM + CAP,
+        }
+      : null,
+    gable: qa
+      ? {
+          zm: (z0 + z1) / 2,
+          apex: wallH + house.roofRise,
+          k: house.roofRise / ((z1 - z0) / 2),
+        }
+      : null,
+    // a Stick's false gable over its bay
+    fgable: st.bay === 'square' ? { apex: wallH + 1.25 } : null,
+    stoop: {
+      z0: ze - STOOP_HW,
+      z1: ze + STOOP_HW,
+      n,
+      rise: B / n,
+      run: (lawn - LANDING) / (n - 1),
+      foot: lawn,
+    },
+  }
+}
+
+// The house's volume as world points, split into its footprint and its top.
+function volumeOf(layout, house, pl) {
+  const { side, xInner: xi, zFront: z0, zBack: z1, wallH } = house
+  const X = (z, d, y) => [xi - side * d * layout.lat, y, z]
+  const base = [X(z0, -pl.W, 0), X(z1, -pl.W, 0), X(z0, 0, 0), X(z1, 0, 0)]
+  const topPts = [X(z0, -pl.W, pl.sideTop), X(z1, -pl.W, pl.sideTop)]
+  if (pl.qa) {
+    const { zm, apex, k } = pl.gable
+    const ye = wallH - k * OVZ
+    topPts.push(
+      X(zm, OVR, apex + 0.3),
+      X(zm, -RIDGE, apex + 0.3),
+      X(z0 - OVZ, OVR, ye),
+      X(z1 + OVZ, OVR, ye),
+      X(z0 - OVZ, -RIDGE, ye),
+    )
+    const t = pl.turret
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU
+      topPts.push(
+        X(
+          t.zc + (t.r + CAP_OV) * Math.cos(a),
+          t.dc + (t.r + CAP_OV) * Math.sin(a),
+          t.top,
+        ),
+      )
+    }
+    topPts.push(X(t.zc, t.dc, t.apex + 0.7))
+  } else {
+    for (const [z, d] of pl.crownLine) topPts.push(X(z, d, wallH))
+    if (pl.fgable)
+      topPts.push(X((pl.za + pl.zb) / 2, pl.bd + pl.st.cp, pl.fgable.apex))
+  }
+  // the stoop's newels at the sidewalk
+  const s = pl.stoop
+  const ny = RAIL + s.rise + 0.4
+  base.push(
+    X(s.z0 - CHEEK, s.foot + 0.05, 0),
+    X(s.z1 + CHEEK, s.foot + 0.05, 0),
+  )
+  topPts.push(X(s.z0 - CHEEK, s.foot, ny), X(s.z1 + CHEEK, s.foot, ny))
+  return { base, top: topPts }
+}
 
 // Convex hull (monotone chain) of 2D points.
 function hull(points) {
@@ -133,6 +331,38 @@ function hull(points) {
   }
   return lo.slice(0, -1).concat(up.slice(0, -1))
 }
+
+/** Ground-shadow outline (screen polygon) of a house, for the scene's one cast-shadow path. */
+export function houseShadow(layout, house) {
+  const pl = planOf(layout, house)
+  const { base, top } = volumeOf(layout, house, pl)
+  const pts = [...base, ...top].map(([x, y, z]) => [
+    x + SUN_GROUND.x * y,
+    z + SUN_GROUND.z * y,
+  ])
+  return hull(pts).map(([x, z]) => layout.project(x, 0, z))
+}
+
+/**
+ * The on-screen outline of a house's top (cornice, false gable, gable,
+ * turret cap and its finial), a convex polygon in viewBox units. Sky uses it
+ * to keep the sun's rays off the rooftops.
+ */
+export function roofOutline(layout, house) {
+  const pl = planOf(layout, house)
+  const { top } = volumeOf(layout, house, pl)
+  const y0 = house.wallH - 1.2
+  return hull(
+    top.flatMap(([x, y, z]) => [
+      layout.project(x, y, z),
+      layout.project(x, Math.min(y, y0), z),
+    ]),
+  )
+}
+
+// Wind a polygon counter-clockwise, so overlapping light shapes in one path
+// merge instead of cancelling.
+const ccw = (pts) => (area(pts) < 0 ? pts.slice().reverse() : pts)
 
 // Light ink for fine interior lines (glass, panels, steps, trim, ticks): one
 // tapered ten-point ribbon per stroke with a slight seeded bow. edge()'s
@@ -212,365 +442,208 @@ function ring(pts, w) {
   return poly(off(w / 2)) + poly(off(-w / 2).reverse())
 }
 
-/** Lean, sag and roof frame of a house (world units). */
-function frameOf(house) {
-  const r = rng(house.seed * 13 + 5)
-  const width = Math.abs(house.xOuter - house.xInner)
-  const half = width / 2
-  // narrow (phone) houses get a less spiky roof
-  const rise = Math.min(house.roofRise, half * 1.2)
-  return {
-    lean: house.side * (r() < 0.5 ? -1 : 1) * (0.012 + r() * 0.012),
-    sag: 0.1 + r() * 0.1,
-    width,
-    half,
-    rise,
-    slope: rise / half,
-    r,
-  }
-}
+const seg = (a, b) =>
+  'M' + n1(a[0]) + ',' + n1(a[1]) + 'L' + n1(b[0]) + ',' + n1(b[1])
 
-const lodFor = (layout, house) => lodOf(layout.pxPerUnit(house.zFront))
-
-/** The chimney on the far slope (gable coordinates u along the gable), or null. */
-function chimneyOf(house, F, lod) {
-  if (lod < 1) return null
-  const r = rng(house.seed * 31 + 11)
-  if (r() < 0.25) return null
-  const { width, half, slope } = F
-  const h = house.wallH
-  const u0 = half + 0.6 + r() * Math.max(0, width - half - 1.6)
-  const zc = house.zFront + 1.4 + r() * (house.zBack - house.zFront - 3)
-  const top = h + F.rise + 1.1 + r() * 0.4
-  return {
-    u0,
-    u1: u0 + 0.7,
-    zc,
-    top,
-    base: h + slope * Math.max(0, half - Math.abs(u0 - half)) - 0.4,
-    cl: (r() - 0.5) * 0.1,
-    aerial: lod >= 2,
-  }
-}
-
-/** Height of the top of the street-side roof slope at gable coordinate u, depth z. */
-function roofTopAt(house, F, u, z) {
-  const zr = house.zFront - OV
-  const zb = house.zBack + OV
-  const sagZ = F.sag * Math.sin(Math.PI * clamp((z - zr) / (zb - zr), 0, 1))
-  const t = clamp((u + OV) / (F.half + OV), 0, 1)
-  return house.wallH + F.slope * u + T - sagZ * (0.4 + 0.6 * t)
-}
-
-/** The dormer on the street-side slope (variant 2), or null if it won't fit. */
-function dormerOf(house, F) {
-  const a = Math.min(
-    0.5,
-    (F.rise - T - DORMER_H - DORMER_APEX - 0.45) / F.slope,
-  )
-  if (!(a >= 0.05)) return null
-  const r = rng(house.seed * 7 + 3)
-  const hw = 0.7
-  const zm = (house.zFront + house.zBack) / 2
-  const dz = clamp(
-    zm + (r() - 0.5) * 1.2,
-    house.zFront + hw + 0.9,
-    house.zBack - hw - 0.9,
-  )
-  const yb = roofTopAt(house, F, a, dz) - 0.06
-  const yt = yb + DORMER_H
-  return { a, dz, hw, yb, yt, ya: yt + DORMER_APEX }
-}
-
-/** The bay window box on the gable (variant 3), in gable coordinates. */
-function bayOf(F) {
-  const bw = Math.min(2.6, F.width * 0.55)
-  return {
-    bu0: F.half - bw / 2,
-    bu1: F.half + bw / 2,
-    bd: 0.55,
-    top: BAY_TOP,
-  }
-}
-
-/** The porch along the street wall round the door (variant 1). */
-function porchOf(layout, house) {
-  const lawn = layout.bands.houseInner - layout.bands.sidewalk
-  const two = house.twoStorey
-  const pr1 = two ? 2.95 : Math.min(2.95, house.wallH - 0.55)
-  return {
-    pd: Math.min(1.35, lawn * 0.5),
-    pa: Math.max(house.zFront + 0.35, house.doorZ - 1.45),
-    pb: Math.min(house.zBack - 0.35, house.doorZ + 1.45),
-    ph: 0.3,
-    pr1,
-    pr0: pr1 - 0.42,
-    po: 0.18,
-  }
-}
-
-/** Ground-shadow outline (screen polygon) of a house, for the scene's one cast-shadow path. */
-export function houseShadow(layout, house) {
-  const F = frameOf(house)
-  const lod = lodFor(layout, house)
-  const {
-    xInner: xi,
-    xOuter: xo,
-    zFront: z0,
-    zBack: z1,
-    wallH: h,
-    side,
-  } = house
-  const xm = (xi + xo) / 2
-  const pts = []
-  const push = (x, y, z) =>
-    pts.push([x + F.lean * y + SUN_GROUND.x * y, z + SUN_GROUND.z * y])
-  push(xi, 0, z0)
-  push(xo, 0, z0)
-  push(xo, 0, z1)
-  push(xi, 0, z1)
-  push(xi - side * OV, h, z0 - OV)
-  push(xi - side * OV, h, z1 + OV)
-  push(xo + side * OV, h, z0 - OV)
-  push(xo + side * OV, h, z1 + OV)
-  push(xm, h + F.rise, z0 - OV)
-  push(xm, h + F.rise, z1 + OV)
-  if (lod >= 2 && house.variant === 1) {
-    const p = porchOf(layout, house)
-    const x = xi - side * (p.pd + p.po)
-    push(x, 0, p.pa)
-    push(x, p.pr0, p.pa - p.po)
-    push(x, p.pr0, p.pb + p.po)
-  } else if (lod >= 2 && house.variant === 3) {
-    const b = bayOf(F)
-    for (const u of [b.bu0, b.bu1]) {
-      push(xi + side * u, 0, z0 - b.bd)
-      push(xi + side * u, b.top, z0 - b.bd)
-    }
-  }
-  return hull(pts).map(([x, z]) => layout.project(x, 0, z))
-}
-
-/**
- * The on-screen outline of a house's roof, chimney and aerial (a convex
- * polygon in viewBox units). Sky uses it to keep the sun's rays off the
- * rooftops.
- */
-export function roofOutline(layout, house) {
-  const F = frameOf(house)
-  const lod = lodFor(layout, house)
-  const {
-    side,
-    xInner: xi,
-    xOuter: xo,
-    zFront: z0,
-    zBack: z1,
-    wallH: h,
-  } = house
-  const P = (x, y, z) => layout.project(x + F.lean * y, y, z)
-  const xm = (xi + xo) / 2
-  const ridge = h + F.rise
-  const he = h - F.slope * OV
-  const pts = []
-  for (const z of [z0 - OV, z1 + OV]) {
-    pts.push(P(xi - side * OV, he + T, z))
-    pts.push(P(xo + side * OV, he + T, z))
-    pts.push(P(xm, ridge + T, z))
-  }
-  const ch = chimneyOf(house, F, lod)
-  if (ch) {
-    const C = (u, y, z) => P(xi + side * (u + ch.cl * (y - ch.base)), y, z)
-    for (const u of [ch.u0 - 0.1, ch.u1 + 0.1])
-      for (const z of [ch.zc - 0.1, ch.zc + 0.8])
-        pts.push(C(u, ch.top + 0.22, z))
-    if (ch.aerial) {
-      const mt = ch.top + 1.6
-      pts.push(C(ch.u1 + 0.52, mt, ch.zc), C(ch.u1 - 0.48, mt, ch.zc))
-    }
-  }
-  if (lod >= 2 && house.variant === 2) {
-    const d = dormerOf(house, F)
-    if (d) pts.push(P(xi + side * (d.a - 0.14), d.ya + 0.1, d.dz))
-  }
-  return hull(pts)
-}
+// The batches in drawing order. Each layer of a house (facade, stoop, bay,
+// cornice) draws its batches in this order, so within a layer walls come
+// first, then shadows, trim, glass, the stoop, and the ink last.
+const ORDER = [
+  'wBase',
+  'wLit',
+  'wMid',
+  'wShade',
+  'quoin',
+  'roof',
+  'gable',
+  'frieze',
+  'soffit',
+  'tBody',
+  'tBodyS',
+  'hatch',
+  'siding',
+  'flake',
+  'panel',
+  'panelS',
+  'deep',
+  'nDots',
+  'nFlat',
+  'trim',
+  'trimS',
+  'brk',
+  'glass',
+  'glassW',
+  'glassTv',
+  'glare',
+  'glareW',
+  'castHT',
+  'acc',
+  'accS',
+  'curtain',
+  'blind',
+  'plant',
+  'door',
+  'cheekIn',
+  'tread',
+  'riser',
+  'cheek',
+  'cap',
+  'col',
+  'colS',
+  'pipe',
+  'ivy',
+  'ivyS',
+  'ink',
+  'fine',
+  'bulb',
+]
 
 // All of a house's artwork (see House below for why it is separate).
 const HouseArt = memo(function HouseArt({ layout, house }) {
-  const {
-    side,
-    xInner: xi,
-    xOuter: xo,
-    zFront: z0,
-    zBack: z1,
-    wallH: h,
-    seed,
-    doorZ: dz,
-  } = house
+  const { side, xInner: xi, zFront: z0, zBack: z1, wallH, seed } = house
+  const pl = planOf(layout, house)
+  const { st, qa, W, B, top, f2, bay, bd, za, zb, ze, sideTop } = pl
+  const lat = layout.lat
   const ppu = layout.pxPerUnit(z0)
   const lod = lodOf(ppu)
-  const F = frameOf(house)
-  const r = F.r
-  const { width, half, rise, slope, lean, sag } = F
-  const variant = lod >= 2 ? house.variant : -1
-  const detail = house.detail || 0
-  const xm = (xi + xo) / 2
-  const ridge = h + rise
-  const zr = z0 - OV
-  const zb = z1 + OV
-  const xe = xi - side * OV
-  const xoe = xo + side * OV
-  const he = h - slope * OV
-  const lit = side < 0 // the street wall faces the sun
-  const two = house.twoStorey
-  const sch = house.colors // palette.HOUSES[seed % 6], from geometry.js
+  const lit = side < 0 // the facade faces the sun
+  const sch = house.colors // a painted-lady colourway (palette.HOUSES)
   const c = (hex) => hazed(hex, z0)
+  const S0 = seed * 100
+  const r = rng(seed * 13 + 5)
+  const detail = house.detail || 0
 
-  // world → screen, with the lean (the top shifts sideways) baked in
-  const P = (x, y, z) => layout.project(x + lean * y, y, z)
-  const GZ = (u, y, z) => P(xi + side * u, y, z) // camera-facing plane at depth z
-  const G = (u, y) => GZ(u, y, z0) // the gable
-  const Sw = (y, z, d = 0) => P(xi - side * d, y, z) // street wall, d out toward the street
-  const sagAt = (z) =>
-    sag * Math.sin(Math.PI * clamp((z - zr) / (zb - zr), 0, 1))
+  // plan → screen; the camera-facing side wall at u metres back from the facade
+  const S = (z, d, y) => layout.project(xi - side * d * lat, y, z)
+  const Gs = (u, y) => S(z0, -u, y)
 
   const sw = inkWeight(ppu) // main ink weight in px
   const fine = Math.max(0.45, sw * 0.42)
   const ovK = lod >= 3 ? 1 : lod === 2 ? 0.45 : 0 // corner overshoot
-  // fine closed lines: hand dashes up close, an even ring further off
-  const thin = (pts, o) => (lod >= 3 ? dashes(pts, o) : ring(pts, o.w))
-  const S0 = seed * 100
-
-  // ------------------------------------------------------------ colours
-  const wallG = c(sch.wall)
-  const wallS = c(lit ? litOf(sch.wall, 0.12) : shadowOf(sch.wall, 0.45))
-  const roofC = c(
-    lit ? mix(sch.roof, '#f5d9a0', 0.18) : shadowOf(sch.roof, 0.3),
-  )
-  const trim = c(sch.trim)
-  const trimS = c(lit ? sch.trim : shadowOf(sch.trim, 0.4))
-  const canopyC = [SIGNAL, sch.door, SIGNAL, sch.roof][detail % 4]
-  const porch = variant === 1
+  // fine closed lines: hand dashes on the nearest houses, an even ring on
+  // the rest (the difference doesn't show past them, the bytes do)
+  const rich = lod >= 3 && house.index === 0
+  const thin = (pts, o) => (rich ? dashes(pts, o) : ring(pts, o.w))
+  const heavy = (pts, o) =>
+    lod >= 3
+      ? edges(pts, { light: LIGHT, min: 0.5, ...o })
+      : lod >= 1
+      ? dashes(pts, { light: LIGHT, min: 0.5, ...o })
+      : ring(pts, o.w * 0.7)
 
   // ------------------------------------------------------------ batches
-  const B = {}
-  const add = (k, d) => {
-    if (k && d) B[k] = (B[k] || '') + d
+  // Layers, back to front: F the walls and everything flat on them, X the
+  // stoop and portico, Bay the bay or turret, C the cornice or gable. A bay
+  // at the near end of the facade hides part of the stoop, so the nearer of
+  // the two is drawn last; a turret stands in front of its gable. Far away
+  // it all collapses into one layer (the overlaps are too small to see).
+  const layers = ['F']
+  if (qa) layers.push('C')
+  layers.push(...(pl.nearBay ? ['X', 'Bay'] : ['Bay', 'X']))
+  if (!qa) layers.push('C')
+  const Bt = {}
+  const add = (L, k, d) => {
+    if (!k || !d) return
+    const key = (lod >= 2 ? L : 'F') + '|' + k
+    Bt[key] = (Bt[key] || '') + d
   }
-  const seg = (a, b) =>
-    'M' + n1(a[0]) + ',' + n1(a[1]) + 'L' + n1(b[0]) + ',' + n1(b[1])
-  // gable rectangles that flakes and siding keep clear of
-  const occ = []
-  const free = (u, y, pad = 0) =>
-    !occ.some(
-      ([a, b, c0, d]) =>
-        u > a - pad && u < b + pad && y > c0 - pad && y < d + pad,
-    )
 
-  // ======================================================== chimney
-  // It stands on the far slope, so it is drawn first and the house covers
-  // all but the part poking up over the ridge.
-  const ch = chimneyOf(house, F, lod)
-  if (ch) {
-    const { u0, u1, zc, top, base, cl } = ch
-    const C = (u, y, z) => P(xi + side * (u + cl * (y - base)), y, z)
-    const front = [
-      C(u0, base, zc),
-      C(u1, base, zc),
-      C(u1, top, zc),
-      C(u0, top, zc),
-    ]
-    const sideFace = [
-      C(u0, base, zc),
-      C(u0, base, zc + 0.7),
-      C(u0, top, zc + 0.7),
-      C(u0, top, zc),
-    ]
-    const capF = [
-      C(u0 - 0.1, top, zc - 0.1),
-      C(u1 + 0.1, top, zc - 0.1),
-      C(u1 + 0.1, top + 0.22, zc - 0.1),
-      C(u0 - 0.1, top + 0.22, zc - 0.1),
-    ]
-    add('chimS', poly(sideFace))
-    add('chim', poly(front))
-    add('chimCap', poly(capF))
-    add(
-      'chimInk',
-      edges(front, { w: sw * 0.8, seed: S0 + 1, over: sw * 0.8 * ovK }) +
-        dashes(capF, { w: sw * 0.7, seed: S0 + 2 }),
-    )
-    if (lod >= 2) {
-      add('chimInk', dashes(sideFace, { w: sw * 0.6, seed: S0 + 3 }))
-      // brick ticks
-      for (let i = 0; i < (lod >= 3 ? 4 : 0); i++) {
-        const y = top - 0.35 - i * 0.24
-        const uu = u0 + (i % 2 ? 0.15 : 0.35)
-        add(
-          'chimInk',
-          dash(C(uu, y, zc), C(uu + 0.2, y, zc), fine * 0.9, S0 + 4 + i),
-        )
-      }
-      // a TV aerial lashed to the chimney: mast + fishbone, bent a little
-      const ax = u1 - 0.1
-      const mastTop = top + 1.6
-      add(
-        'chimInk',
-        lod >= 3
-          ? edge(C(ax, top - 0.2, zc), C(ax + 0.12, mastTop, zc), {
-              w: Math.max(0.8, sw * 0.45),
-              wob: 0.3,
-              seed: S0 + 8,
-              head: 0.8,
-              tail: 0.6,
-            })
-          : dash(
-              C(ax, top - 0.2, zc),
-              C(ax + 0.12, mastTop, zc),
-              Math.max(0.8, sw * 0.45),
-              S0 + 8,
-            ),
+  // ------------------------------------------------------------ faces
+  // A face is a vertical wall over a plan polyline: at(s, y, o) is the point s
+  // metres along it, y up, o out from it (its outward normal is to the left
+  // of its direction). role picks its light: 'street' faces the street (lit
+  // on the left, in shadow on the right), 'near' half faces the camera, and
+  // 'side' faces it square on (warm grazing light).
+  const WALL = {
+    street: lit ? 'wLit' : 'wShade',
+    near: lit ? 'wBase' : 'wMid',
+    side: 'wBase',
+  }
+  const face = (pts, layer, role) => {
+    const cum = [0]
+    for (let i = 1; i < pts.length; i++)
+      cum.push(
+        cum[i - 1] +
+          Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]),
       )
-      for (let i = 0; i < 4; i++) {
-        const y = mastTop - 0.12 - i * 0.28
-        const l = 0.5 - i * 0.06
-        add(
-          'chimInk',
-          dash(
-            C(ax + 0.12 - l, y + 0.06 * (i % 2 ? 1 : -1), zc),
-            C(ax + 0.12 + l, y - 0.04, zc),
-            Math.max(0.7, sw * 0.32),
-            S0 + 9 + i,
-          ),
-        )
-      }
+    const at = (s, y, o = 0) => {
+      let i = 0
+      while (i < pts.length - 2 && cum[i + 1] < s) i++
+      const a = pts[i]
+      const b = pts[i + 1]
+      const l = cum[i + 1] - cum[i] || 1
+      const t = (s - cum[i]) / l
+      return S(
+        a[0] + (b[0] - a[0]) * t - ((b[1] - a[1]) / l) * o,
+        a[1] + (b[1] - a[1]) * t + ((b[0] - a[0]) / l) * o,
+        y,
+      )
+    }
+    const shade = !lit && role !== 'side'
+    return {
+      pts,
+      len: cum[cum.length - 1],
+      at,
+      layer,
+      role,
+      shade,
+      curved: pts.length > 2,
+      wall: WALL[role],
+      trim: shade ? 'trimS' : 'trim',
+      acc: shade ? 'accS' : 'acc',
+      panel: shade ? 'panelS' : 'panel',
     }
   }
+  // Does the wall over plan segment a → b face the camera?
+  const vis = (a, b) =>
+    area([
+      S(a[0], a[1], 0),
+      S(b[0], b[1], 0),
+      S(b[0], b[1], 1),
+      S(a[0], a[1], 1),
+    ]) *
+      side >
+    0
+  // The outline of s0..s1 × y0..y1 on a face, o out from it, with an
+  // optional segmental arch of rise `arch` on top.
+  const patch = (F, s0, s1, y0, y1, o = 0, arch = 0) => {
+    const k = F.curved ? Math.max(2, Math.ceil((s1 - s0) / 0.3)) : 1
+    const pts = []
+    for (let i = 0; i <= k; i++) pts.push(F.at(s0 + ((s1 - s0) * i) / k, y0, o))
+    if (arch > 0) {
+      const m = Math.max(5, k)
+      for (let i = m; i >= 0; i--) {
+        const t = i / m
+        pts.push(
+          F.at(s0 + (s1 - s0) * t, y1 - arch + arch * Math.sin(Math.PI * t), o),
+        )
+      }
+    } else
+      for (let i = k; i >= 0; i--)
+        pts.push(F.at(s0 + ((s1 - s0) * i) / k, y1, o))
+    return pts
+  }
+  // which end of s0..s1 is on the left of the screen
+  const leftEnd = (F, s0, s1, y) =>
+    F.at(s0, y)[0] <= F.at(s1, y)[0] ? [s0, 1] : [s1, -1]
+  const hatchOn = (L, pts, k = 0) => {
+    if (lod < 1) return
+    add(
+      L,
+      'hatch',
+      hatch(pts, {
+        angle: 62,
+        gap: Math.max(lod >= 3 ? 3 : 3.6, ppu * 0.16),
+        seed: S0 + 9 + k,
+        jitter: 0.25,
+      }),
+    )
+  }
 
-  // ======================================================== walls
-  const gable = [
-    G(0, 0),
-    G(width, 0),
-    G(width, h),
-    G(half, ridge - sag * 0.4),
-    G(0, h),
-  ]
-  const street = [Sw(0, z0), Sw(0, z1), Sw(h, z1), Sw(h, z0)]
-  add('wallS', poly(street))
-  add('wallG', poly(gable))
-  add(
-    'plinth',
-    poly([G(0, 0), G(width, 0), G(width, 0.45), G(0, 0.45)]) +
-      poly([Sw(0, z0), Sw(0, z1), Sw(0.45, z1), Sw(0.45, z0)]),
-  )
-
-  // ---- layout of the gable (decided first so siding and flakes avoid it)
-  const bay = variant === 3 ? bayOf(F) : null
-  const kinds = ['curtain', 'blind', 'ac', 'plain']
-  const pick = (i) => kinds[(seed + detail + i) % kinds.length]
-  // which windows are lit at night (see TV_HOUSE above): one roll per
-  // window in drawing order; somebody's home in most houses, and then the
-  // first window is always lit
+  // ------------------------------------------------------------ night
+  // which windows are lit at night (see TV_HOUSE above): one roll per window
+  // in drawing order; somebody's home in most houses, and then the first
+  // window is always lit
   const nr = rng(seed * 41 + 7)
   const home = nr() > 0.12
   let wi = 0
@@ -580,777 +653,489 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
     if (house.id === TV_HOUSE && i === TV_WIN) return 'tv'
     return home && (i === 0 || roll < 0.6) ? 'warm' : 'dark'
   }
-  const glassKey = { dark: 'glass', warm: 'glassW', tv: 'glassTv' }
-  const gWins = []
-  if (lod >= 1) {
-    if (two) {
-      if (!bay) {
-        gWins.push([width * 0.16, width * 0.43, 1.0, 2.5, pick(0)])
-        gWins.push([width * 0.56, width * 0.84, 1.0, 2.5, pick(1)])
-      }
-      gWins.push([width * 0.18, width * 0.42, 3.25, 4.65, pick(2)])
-      gWins.push([width * 0.58, width * 0.82, 3.25, 4.65, pick(3)])
-    } else if (!bay) {
-      gWins.push([width * 0.2, width * 0.8, 1.0, 2.55, pick(0)])
+  const GLASS_KEY = { dark: 'glass', warm: 'glassW', tv: 'glassTv' }
+
+  // ------------------------------------------------------------ windows
+  // A tall Victorian sash window on face F: casing, glass, the sky's glare,
+  // the recess's spot black, the meeting rail, a sill and a hood (head:
+  // 'pediment', 'arch', 'flat' or 'ears'), and up close some dressing.
+  const win = (F, s0, s1, y0, y1, o = {}) => {
+    const L = F.layer
+    const w = s1 - s0
+    const hh = y1 - y0
+    const arch = o.head === 'arch' ? Math.min(0.32, w * 0.34) : 0
+    const glass = patch(F, s0, s1, y0, y1, 0, arch)
+    const k = nightWin()
+    if (lod < 1) {
+      add(L, GLASS_KEY[k], poly(glass))
+      return
     }
-  }
-  for (const [u0, u1, y0, y1] of gWins)
-    occ.push([u0 - 0.3, u1 + 0.3, y0 - 0.5, y1 + 0.2])
-  if (bay)
-    occ.push([bay.bu0 - 0.25, bay.bu1 + 0.25, 0, bay.top + BAY_RISE + 0.2])
-
-  // ---- the house number, painted on the gable
-  const showNum = lod >= 3 || (lod === 2 && ppu * 0.6 >= 10)
-  const numFs = two ? 0.6 : 0.62
-  const numY = two ? h - 0.12 : bay ? BAY_TOP + BAY_RISE + 0.16 : 2.78
-  const numW = numFs * 0.62 * String(house.number).length
-  const numBox = [
-    half - numW / 2 - 0.12,
-    half + numW / 2 + 0.12,
-    numY - 0.1,
-    numY + numFs * 0.78,
-  ]
-  if (showNum) occ.push(numBox)
-
-  // ---- attic vent
-  const vy = h + rise * 0.42
-  const vw = Math.min(0.5, rise * 0.2)
-  occ.push([half - vw - 0.2, half + vw + 0.2, vy - vw - 0.2, vy + vw + 0.2])
-
-  // ---- clapboard siding (wobbly, a few courses skipped where paint's flaked)
-  if (lod >= 2) {
-    let sG = ''
-    for (let y = 0.75; y < ridge - 0.4; y += 0.36) {
-      if (y < h - 0.08) {
-        const skip = r() <= 0.12
-        if (!skip) {
-          if (showNum && y > numBox[2] && y < numBox[3])
-            sG +=
-              seg(G(0.05, y), G(numBox[0], y)) +
-              seg(G(numBox[1], y), G(width - 0.05, y))
-          else sG += seg(G(0.05, y), G(width - 0.05, y))
-        }
-        if (lod >= 3 && r() > 0.2)
-          add('siding', seg(Sw(y, z0 + 0.05), Sw(y, z1 - 0.05)))
+    const t = 0.13
+    const frame = patch(F, s0 - t, s1 + t, y0 - t, y1 + t, 0, arch)
+    add(L, F.trim, poly(frame))
+    add(L, GLASS_KEY[k], poly(glass))
+    if (k === 'warm') {
+      add(
+        L,
+        'nDots',
+        poly(ccw(patch(F, s0 - 0.42, s1 + 0.42, y0 - 0.8, y1 + 0.3))),
+      )
+      add(
+        L,
+        'nFlat',
+        poly(ccw(patch(F, s0 - 0.2, s1 + 0.2, y0 - 0.45, y1 + 0.14))),
+      )
+    }
+    const seedW = S0 + 20 + wi * 5
+    if (lod >= 2) {
+      const [uL, dir] = leftEnd(F, s0, s1, y0)
+      const yt = y1 - arch
+      // a slab of sky glare
+      if (k !== 'tv')
+        add(
+          L,
+          k === 'dark' ? 'glare' : 'glareW',
+          poly([
+            F.at(uL + dir * w * 0.45, yt),
+            F.at(uL + dir * w * 0.75, yt),
+            F.at(uL + dir * w * 0.4, y0),
+            F.at(uL + dir * w * 0.1, y0),
+          ]),
+        )
+      // the recess: a spot black down the left jamb and under the head
+      const jamb = Math.min(w * 0.12, 0.15)
+      const rh = Math.min(hh * 0.1, 0.2)
+      add(
+        L,
+        'ink',
+        poly([
+          F.at(uL, yt),
+          F.at(uL + dir * jamb, yt),
+          F.at(uL + dir * jamb, y0),
+          F.at(uL, y0),
+        ]) + poly(patch(F, s0, s1, yt - rh, y1, 0, arch)),
+      )
+      // meeting rail (and a muntin on a wide sash)
+      add(
+        L,
+        F.acc,
+        poly(patch(F, s0, s1, y0 + hh * 0.5 - 0.05, y0 + hh * 0.5 + 0.05)),
+      )
+      if (w > 0.95 && lod >= 3) {
+        const m = (s0 + s1) / 2
+        add(L, F.acc, poly(patch(F, m - 0.04, m + 0.04, y0, yt)))
+      }
+      // the sill, with a spot black under it
+      add(
+        L,
+        F.trim,
+        poly(
+          patch(
+            F,
+            s0 - t - 0.08,
+            s1 + t + 0.08,
+            y0 - t - 0.12,
+            y0 - t + 0.02,
+            0.06,
+          ),
+        ),
+      )
+      add(
+        L,
+        'ink',
+        poly(
+          patch(F, s0 - t - 0.04, s1 + t + 0.04, y0 - t - 0.24, y0 - t - 0.12),
+        ),
+      )
+      // the hood
+      const hy = y1 + t
+      const ha = s0 - t - 0.1
+      const hb = s1 + t + 0.1
+      let hood = null
+      if (o.head === 'pediment') {
+        const slab = patch(F, ha, hb, hy, hy + 0.13, 0.08)
+        const tri = [
+          F.at(ha, hy + 0.13, 0.08),
+          F.at(hb, hy + 0.13, 0.08),
+          F.at((ha + hb) / 2, hy + 0.13 + Math.min(0.42, w * 0.38), 0.08),
+        ]
+        add(L, F.trim, poly(slab) + poly(tri))
+        hood = [slab, tri]
+      } else if (o.head === 'arch') {
+        // a segmental hood moulding following the arch, with a keystone
+        const outer = patch(
+          F,
+          ha + 0.04,
+          hb - 0.04,
+          hy - arch - 0.05,
+          hy + 0.15,
+          0.06,
+          arch + 0.08,
+        )
+        add(L, F.trim, poly(outer))
+        const m = (s0 + s1) / 2
+        add(
+          L,
+          F.panel,
+          poly(patch(F, m - 0.09, m + 0.09, hy - 0.1, hy + 0.2, 0.08)),
+        )
+        hood = [outer]
+      } else if (o.head === 'ears') {
+        const slab = patch(F, ha - 0.06, hb + 0.06, hy - 0.04, hy + 0.12, 0.05)
+        const cap = patch(F, ha - 0.02, hb + 0.02, hy + 0.12, hy + 0.24, 0.12)
+        add(L, F.trim, poly(slab))
+        add(L, F.panel, poly(cap))
+        hood = [slab, cap]
       } else {
-        const du = (y - h) / slope + 0.1
-        if (du < half - 0.15) {
-          if (showNum && y > numBox[2] && y < numBox[3])
-            sG +=
-              seg(G(du, y), G(numBox[0], y)) +
-              seg(G(numBox[1], y), G(width - du, y))
-          else sG += seg(G(du, y), G(width - du, y))
-        }
+        const slab = patch(F, ha, hb, hy, hy + 0.16, 0.07)
+        add(L, F.trim, poly(slab))
+        hood = [slab]
       }
+      if (hood)
+        for (const h of hood)
+          add(L, 'ink', thin(h, { w: fine * 1.2, seed: seedW + 3 }))
+      // dressing
+      if (lod >= 3 && o.dress) dress(F, s0, s1, y0, yt, o.dress, seedW)
     }
-    add('siding', sG)
+    add(
+      L,
+      'ink',
+      (rich ? dashes : (p, q) => ring(p, q.w * 0.8))(frame, {
+        w: sw * 0.62,
+        seed: seedW,
+        light: LIGHT,
+      }),
+    )
   }
 
-  // ---- chipped paint: ragged bare patches along the clapboard
-  if (lod >= 3) {
+  // Curtains, a crooked blind or a pot plant in a window.
+  const dress = (F, s0, s1, y0, y1, kind, k) => {
+    const L = F.layer
+    const w = s1 - s0
+    const hh = y1 - y0
+    const Q = (s, y) => F.at(s, y)
+    if (kind === 'blind') {
+      // a roller blind pulled half down, hanging crooked
+      const yb = y0 + hh * 0.48
+      const tilt = 0.1
+      add(
+        L,
+        'blind',
+        poly([
+          Q(s0 + 0.03, y1 - 0.03),
+          Q(s1 - 0.03, y1 - 0.03),
+          Q(s1 - 0.03, yb - tilt),
+          Q(s0 + 0.03, yb + tilt),
+        ]),
+      )
+      add(
+        L,
+        'ink',
+        dash(Q(s0 + 0.03, yb + tilt), Q(s1 - 0.03, yb - tilt), fine * 1.3, k) +
+          circle(...Q((s0 + s1) / 2, yb - 0.08), Math.max(0.6, fine)),
+      )
+    } else if (kind === 'curtain') {
+      const cc = [
+        Q(s0 + 0.03, y1 - 0.03),
+        Q(s0 + Math.min(0.42, w * 0.32), y1 - 0.03),
+        Q(s0 + Math.min(0.16, w * 0.12), y0 + hh * 0.45),
+        Q(s0 + Math.min(0.26, w * 0.18), y0 + 0.03),
+        Q(s0 + 0.03, y0 + 0.03),
+      ]
+      const cc2 = [
+        Q(s1 - 0.03, y1 - 0.03),
+        Q(s1 - Math.min(0.4, w * 0.3), y1 - 0.03),
+        Q(s1 - Math.min(0.14, w * 0.1), y0 + hh * 0.5),
+        Q(s1 - 0.03, y0 + hh * 0.32),
+      ]
+      add(L, 'curtain', poly(cc) + poly(cc2))
+      add(
+        L,
+        'ink',
+        thin(cc, { w: fine, seed: k + 3 }) +
+          thin(cc2, { w: fine, seed: k + 4 }),
+      )
+    } else if (kind === 'plant') {
+      // a leggy pot plant on the sill inside
+      const m = s0 + w * 0.62
+      const [px, py] = Q(m, y0 + 0.02)
+      const s = ppu
+      const pot = [
+        [px - s * 0.12, py - s * 0.22],
+        [px + s * 0.12, py - s * 0.22],
+        [px + s * 0.09, py],
+        [px - s * 0.09, py],
+      ]
+      const leaves = blob(px, py - s * 0.42, s * 0.26, s * 0.22, {
+        n: 11,
+        rough: 0.25,
+        spike: 0.18,
+        seed: k + 7,
+      })
+      add(L, 'curtain', poly(pot))
+      add(L, 'plant', poly(leaves))
+      add(
+        L,
+        'ink',
+        thin(pot, { w: fine, seed: k + 8 }) +
+          outline(leaves, {
+            w: fine * 1.4,
+            min: 0.3,
+            gap: 0.8,
+            seed: k + 9,
+            tipLen: 4,
+          }),
+      )
+    }
+  }
+
+  // ============================================================ the side wall
+  // The camera-facing wall at z = zFront, u back from the facade corner. A
+  // false front stands up past the flat roof behind it for the cornice's
+  // return; a Queen Anne's roof slopes up over it to the ridge.
+  const sidePts = qa
+    ? [Gs(0, 0), Gs(W, 0), Gs(W, wallH), Gs(0, wallH)]
+    : [
+        Gs(0, 0),
+        Gs(W, 0),
+        Gs(W, sideTop),
+        Gs(RET, sideTop),
+        Gs(RET, wallH - CROWN),
+        Gs(0, wallH - CROWN),
+      ]
+  add('F', 'wBase', poly(sidePts))
+  // How much of this side wall clears the nearer neighbour in the row (the
+  // nearest house shows all of it).
+  const nb = layout.houses.find(
+    (h) => h.side === side && h.index === house.index - 1,
+  )
+  const nbTop = nb ? planOf(layout, nb).sideTop : -Infinity
+  const exposed = (qa ? wallH : sideTop) - nbTop
+  const hero = house.index === 0
+  // things on the side wall that siding and chipped paint keep clear of
+  const occ = []
+  const free = (u, y, pad = 0) =>
+    !occ.some(
+      ([a, b, c0, d]) =>
+        u > a - pad && u < b + pad && y > c0 - pad && y < d + pad,
+    )
+  const Fside = face(
+    [
+      [z0, -W],
+      [z0, 0],
+    ],
+    'F',
+    'side',
+  )
+  const su = (u) => W - u // side face s from u
+
+  if (!qa) {
+    // the flat roof's parapet cap
+    const capPts = [
+      Gs(RET, sideTop),
+      Gs(W, sideTop),
+      Gs(W, sideTop - 0.14),
+      Gs(RET, sideTop - 0.14),
+    ]
+    add('F', 'trim', poly(capPts))
+    if (lod >= 2) add('F', 'ink', thin(capPts, { w: fine, seed: S0 + 3 }))
+  }
+
+  // ---- the house number, painted big on the side wall
+  let sideNum = null
+  if ((hero || exposed > 1.6) && lod >= 2) {
+    const fs = hero ? 0.72 : 0.62
+    const uN = hero ? (house.cottage ? 3.55 : 3.4) : 1.55
+    const yN = hero
+      ? house.cottage
+        ? sideTop - 1.25
+        : top - 0.95
+      : Math.max(nbTop + 0.55, (qa ? wallH : sideTop) - 1.15)
+    const nw = fs * 0.62 * String(house.number).length
+    occ.push([
+      uN - nw / 2 - 0.15,
+      uN + nw / 2 + 0.15,
+      yN - 0.12,
+      yN + fs * 0.85,
+    ])
+    const [nx, ny] = Gs(uN, yN).map(n1)
+    sideNum = { x: nx, y: ny, fs: n1(layout.pxPerUnit(z0) * fs) }
+  }
+
+  // ---- side windows on the nearest house
+  const sideWins = []
+  if (hero && lod >= 1) {
+    if (house.cottage) {
+      sideWins.push([1.75, 2.7, B + 0.6, top - 0.55, 'arch', 'blind'])
+      sideWins.push([5.0, 5.9, B + 0.6, top - 0.55, 'arch', 'curtain'])
+    } else {
+      sideWins.push([1.6, 2.5, B + 0.6, f2 - 0.45, 'flat', 'curtain'])
+      sideWins.push([1.6, 2.5, f2 + 0.6, top - 0.5, 'flat', 'blind'])
+      sideWins.push([4.7, 5.6, f2 + 0.6, top - 0.5, 'flat', null])
+    }
+  }
+  for (const [u0, u1, y0, y1] of sideWins)
+    occ.push([u0 - 0.35, u1 + 0.35, y0 - 0.5, y1 + 0.5])
+
+  // ---- siding (wobbly, a few courses skipped where the paint's flaked)
+  if (lod >= 2 && (hero || exposed > 1)) {
+    let sG = ''
+    const step = lod >= 3 ? 0.3 : 0.6
+    const yMin = hero ? 0.55 : Math.max(0.55, nbTop - 0.4)
+    for (let y = yMin; y < (qa ? wallH : sideTop) - 0.2; y += step) {
+      if (r() <= 0.1) continue
+      const u1 = y > top - 0.05 ? RET + 0.05 : 0.08
+      // break the course round the windows and the number
+      let a = u1
+      const cuts = occ
+        .filter(([, , c0, d]) => y > c0 && y < d)
+        .map(([p, q]) => [p, q])
+        .sort((m, q) => m[0] - q[0])
+      for (const [p, q] of cuts) {
+        if (p > a) sG += seg(Gs(a, y), Gs(p, y))
+        a = Math.max(a, q)
+      }
+      if (W - 0.08 > a) sG += seg(Gs(a, y), Gs(W - 0.08, y))
+    }
+    add('F', 'siding', sG)
+  }
+
+  // ---- chipped paint: ragged bare patches along the siding
+  if (lod >= 3 && hero) {
     const rr = rng(S0 + 100)
     let n = 0
-    for (let k = 0; k < 14 && n < 4; k++) {
-      const u = 0.5 + rr() * (width - 1)
-      const y = 0.65 + rr() * (two ? h + 0.4 : h + rise * 0.3 - 0.4)
+    for (let k = 0; k < 16 && n < 4; k++) {
+      const u = 0.6 + rr() * (W - 1.4)
+      const y = 0.7 + rr() * ((qa ? wallH : sideTop) - 1.6)
       const a = 0.2 + rr() * 0.18
       const b = 0.08 + rr() * 0.06
       if (!free(u, y, a)) continue
-      // keep inside the gable outline
-      const yTop = y > h ? h + slope * (half - Math.abs(u - half)) : h
-      if (y + b > yTop - 0.4) continue
       n++
       occ.push([u - a, u + a, y - b, y + b])
-      const ring = []
+      const pts = []
       for (let i = 0; i < 13; i++) {
-        const t = (i / 13) * Math.PI * 2
+        const t = (i / 13) * TAU
         const j = (i % 2 ? 0.58 : 1) * (0.75 + rr() * 0.4)
-        ring.push([u + Math.cos(t) * a * j, y + Math.sin(t) * b * j])
+        pts.push([u + Math.cos(t) * a * j, y + Math.sin(t) * b * j])
       }
-      add('flake', poly(ring.map(([uu, yy]) => G(uu, yy))))
+      add('F', 'flake', poly(pts.map(([uu, yy]) => Gs(uu, yy))))
       // the paint edge throws a hair of shadow along its top
-      const lip = ring.slice(0, 7).map(([uu, yy]) => G(uu, yy))
       add(
+        'F',
         'ink',
-        brush(lip, {
-          w: fine * 1.1,
-          taper: 0.4,
-          head: 0.1,
-          tail: 0.1,
-          seed: S0 + 101 + k,
-        }),
+        brush(
+          pts.slice(0, 7).map(([uu, yy]) => Gs(uu, yy)),
+          {
+            w: fine * 1.1,
+            taper: 0.4,
+            head: 0.1,
+            tail: 0.1,
+            seed: S0 + 101 + k,
+          },
+        ),
       )
     }
   }
 
-  // ---- hard shadow of the roof on the gable top (+ hatching)
-  if (lod >= 2) {
-    const band = 0.42
-    const pts = [
-      G(-0.02, h - 0.02),
-      G(half, ridge - sag * 0.4 - 0.02),
-      G(width + 0.02, h - 0.02),
-      G(width + 0.02, h - band * 0.6),
-      G(half, ridge - sag * 0.4 - band * 1.2),
-      G(-0.02, h - band * 1.3),
-    ]
-    add('eaveShadow', poly(pts))
-    add(
-      'hatch',
-      hatch(pts, {
-        angle: 62,
-        gap: Math.max(2.6, ppu * 0.12),
-        seed: S0 + 80,
-        jitter: 0.2,
-      }),
-    )
-  }
-  // hard shadow + hatching on a right-hand street wall
-  if (!lit && lod >= 1) {
-    add(
-      'hatch',
-      hatch(street, {
-        angle: 62,
-        gap: Math.max(lod >= 3 ? 3 : 3.6, ppu * 0.16),
-        seed: S0 + 9,
-        jitter: 0.25,
-        cross: lod >= 3 ? 70 : 0,
-      }),
-    )
-  }
-
-  // ======================================================== bay window box (variant 3)
-  if (bay) {
-    const { bu0, bu1, bd, top } = bay
-    const zf = z0 - bd
-    const bayF = [
-      GZ(bu0, 0, zf),
-      GZ(bu1, 0, zf),
-      GZ(bu1, top, zf),
-      GZ(bu0, top, zf),
-    ]
-    const bayS = [
-      GZ(bu0, 0, zf),
-      GZ(bu0, 0, z0),
-      GZ(bu0, top, z0),
-      GZ(bu0, top, zf),
-    ]
-    add('bayS', poly(bayS))
-    add('bayF', poly(bayF))
-    add(
-      'ink',
-      (lod >= 3 ? edges : dashes)(bayF, {
-        w: sw * 0.85,
-        seed: S0 + 140,
-        over: sw * ovK,
-        light: LIGHT,
-        min: 0.5,
-      }) +
-        dashes(bayS, { w: sw * 0.7, seed: S0 + 141, light: LIGHT, min: 0.5 }),
-    )
-    // the bay's own shed roof, sloping toward the camera, with a fascia
-    const o = 0.12
-    const bRoof = [
-      GZ(bu0 - o, top, zf - o),
-      GZ(bu1 + o, top, zf - o),
-      GZ(bu1 + o, top + BAY_RISE, z0),
-      GZ(bu0 - o, top + BAY_RISE, z0),
-    ]
-    const bFas = [
-      GZ(bu0 - o, top - 0.14, zf - o),
-      GZ(bu1 + o, top - 0.14, zf - o),
-      GZ(bu1 + o, top, zf - o),
-      GZ(bu0 - o, top, zf - o),
-    ]
-    const bEnd = [
-      GZ(bu0 - o, top - 0.14, zf - o),
-      GZ(bu0 - o, top, zf - o),
-      GZ(bu0 - o, top + BAY_RISE, z0),
-      GZ(bu0 - o, top + BAY_RISE - 0.14, z0),
-    ]
-    add('roof', poly(bRoof))
-    add('barge', poly(bFas) + poly(bEnd))
-    let sh = ''
-    for (const k of [0.33, 0.66])
-      sh += seg(
-        GZ(bu0 - o, top + BAY_RISE * k, zf - o + (bd + o) * k),
-        GZ(bu1 + o, top + BAY_RISE * k, zf - o + (bd + o) * k),
-      )
-    add('shingle', sh)
-    add(
-      'roofInk',
-      (lod >= 3 ? edges : dashes)(bRoof, {
-        w: sw * 0.8,
-        seed: S0 + 142,
-        over: sw * 0.6 * ovK,
-      }) +
-        dashes(bFas, { w: fine * 1.3, seed: S0 + 143 }) +
-        dashes(bEnd, { w: fine * 1.3, seed: S0 + 144 }),
-    )
-    // spot black under the fascia
-    add(
-      'recess',
-      poly([
-        GZ(bu0, top - 0.3, zf),
-        GZ(bu1, top - 0.3, zf),
-        GZ(bu1, top, zf),
-        GZ(bu0, top, zf),
-      ]),
-    )
-  }
-
-  // ======================================================== openings
-  // Windows on a camera-facing plane: rectangles, a touch crooked.
-  const gWin = (u0, u1, y0, y1, kind, k, opts = {}) => {
-    const zg = opts.z || z0
-    const rot = (r() - 0.5) * 0.04
-    const cu = (u0 + u1) / 2
-    const cy = (y0 + y1) / 2
-    const Q = (u, y) => {
-      const du = u - cu
-      const dy = y - cy
-      return GZ(cu + du - dy * rot, cy + dy + du * rot, zg)
-    }
-    const rect = (a0, a1, b0, b1) => [
-      Q(a0, b0),
-      Q(a1, b0),
-      Q(a1, b1),
-      Q(a0, b1),
-    ]
-    const t = 0.14
-    const frame = rect(u0 - t, u1 + t, y0 - t, y1 + t)
-    const glass = rect(u0, u1, y0, y1)
-    const w = u1 - u0
-    const hh = y1 - y0
-    // shutters (cottage), one of them hanging off a hinge up close
-    if (opts.shut) {
-      const sW = opts.shut
-      const hang = lod >= 3 && (seed + detail) % 2 === 0
-      for (const sd of [-1, 1]) {
-        const a0 = sd < 0 ? u0 - t - 0.06 - sW : u1 + t + 0.06
-        const a1 = a0 + sW
-        let pts = rect(a0, a1, y0 - 0.04, y1 + 0.04)
-        if (hang && sd > 0) {
-          // swing it about its top hinge
-          const [px, py] = pts[2 + (side > 0 ? 1 : 0)]
-          const ang = side * 0.13
-          const cs = Math.cos(ang)
-          const sn = Math.sin(ang)
-          pts = pts.map(([x, y]) => [
-            px + (x - px) * cs - (y - py) * sn,
-            py + (x - px) * sn + (y - py) * cs,
-          ])
-        }
-        add('shut', poly(pts))
-        add(
-          'ink',
-          thin(pts, {
-            w: fine * 1.3,
-            seed: k + 60 + sd,
-            light: LIGHT,
-            min: 0.5,
-          }),
-        )
-        if (lod >= 3) {
-          // louvres
-          let lv = ''
-          for (let i = 1; i < 8; i++) {
-            const f = i / 8
-            const L = [
-              pts[0][0] + (pts[3][0] - pts[0][0]) * f,
-              pts[0][1] + (pts[3][1] - pts[0][1]) * f,
-            ]
-            const R = [
-              pts[1][0] + (pts[2][0] - pts[1][0]) * f,
-              pts[1][1] + (pts[2][1] - pts[1][1]) * f,
-            ]
-            const ix = (R[0] - L[0]) * 0.12
-            const iy = (R[1] - L[1]) * 0.12
-            lv += seg([L[0] + ix, L[1] + iy], [R[0] - ix, R[1] - iy])
-          }
-          add('fineInk', lv)
-        }
-      }
-    }
-    add('trimG', poly(frame))
-    const lightK = nightWin()
-    add(glassKey[lightK], poly(glass))
-    if (lightK === 'warm') {
-      add('nDots', poly(ccw(rect(u0 - 0.42, u1 + 0.42, y0 - 0.8, y1 + 0.3))))
-      add('nFlat', poly(ccw(rect(u0 - 0.2, u1 + 0.2, y0 - 0.45, y1 + 0.14))))
-    }
-    if (lod >= 2) {
-      const uL = side > 0 ? u0 : u1 // screen-left edge in gable coords
-      const dir = side > 0 ? 1 : -1
-      // a slab of sky glare and the recess shadow (top + left inside edges)
-      add(
-        lightK === 'dark' ? 'glassLit' : lightK === 'warm' ? 'glassLitW' : '',
-        poly([
-          Q(uL + dir * w * 0.45, y1),
-          Q(uL + dir * w * 0.75, y1),
-          Q(uL + dir * w * 0.4, y0),
-          Q(uL + dir * w * 0.1, y0),
-        ]),
-      )
-      const jamb = Math.min(w * 0.1, 0.16)
-      add(
-        'recess',
-        poly([
-          Q(uL, y1),
-          Q(uL + dir * w, y1),
-          Q(uL + dir * w, y1 - Math.min(hh * 0.12, 0.2)),
-          Q(uL + dir * jamb, y1 - Math.min(hh * 0.12, 0.2)),
-          Q(uL + dir * jamb, y0),
-          Q(uL, y0),
-        ]),
-      )
-      // sill with a spot-black shadow under it
-      add(
-        'trimG',
-        poly(rect(u0 - t - 0.1, u1 + t + 0.1, y0 - t - 0.14, y0 - t + 0.02)),
-      )
-      add(
-        'recess',
-        poly(rect(u0 - t - 0.05, u1 + t + 0.05, y0 - t - 0.3, y0 - t - 0.14)),
-      )
-      // mullions
-      const panes = opts.panes || 1
-      add(
-        'mull',
-        poly(rect(u0, u1, y0 + hh * 0.55 - 0.05, y0 + hh * 0.55 + 0.05)),
-      )
-      for (let i = 1; i < panes; i++) {
-        const uu = u0 + (w * i) / panes
-        add('mull', poly(rect(uu - 0.05, uu + 0.05, y0, y1)))
-      }
-      if (opts.box) {
-        // a window box on brackets, with scraggly geraniums
-        const zbx = zg - 0.28
-        const bt = y0 - t - 0.16
-        const bb = bt - 0.3
-        const b0 = u0 - 0.05
-        const b1 = u1 + 0.05
-        const front = [
-          GZ(b0, bb, zbx),
-          GZ(b1, bb, zbx),
-          GZ(b1, bt, zbx),
-          GZ(b0, bt, zbx),
-        ]
-        const end = [
-          GZ(b0, bb, zbx),
-          GZ(b0, bb, zg),
-          GZ(b0, bt, zg),
-          GZ(b0, bt, zbx),
-        ]
-        add(
-          'recess',
-          poly([
-            GZ(b0, bt, zbx),
-            GZ(b1, bt, zbx),
-            GZ(b1, bt, zg),
-            GZ(b0, bt, zg),
-          ]),
-        )
-        add('box', poly(end) + poly(front))
-        add(
-          'frontInk',
-          dashes(front, {
-            w: fine * 1.5,
-            seed: k + 70,
-            light: LIGHT,
-            min: 0.5,
-          }) + dashes(end, { w: fine * 1.1, seed: k + 71 }),
-        )
-        if (lod >= 3) {
-          // a couple of broken grain lines on the planks
-          const gw = b1 - b0
-          add(
-            'frontInk',
-            dash(
-              GZ(b0 + gw * 0.06, bb + 0.11, zbx),
-              GZ(b0 + gw * 0.42, bb + 0.12, zbx),
-              fine * 0.8,
-              k + 76,
-              0.1,
-            ) +
-              dash(
-                GZ(b0 + gw * 0.55, bb + 0.19, zbx),
-                GZ(b0 + gw * 0.9, bb + 0.18, zbx),
-                fine * 0.8,
-                k + 77,
-                0.1,
-              ),
-          )
-        }
-        {
-          // a lumpy mound of geraniums spilling over the box, a few
-          // leggy stems poking up (up close), red blooms on top
-          const rb = rng(k + 72)
-          const zm = zg - 0.16
-          const s = layout.pxPerUnit(zm)
-          // the top is the union of a row of round leaf clumps
-          const n = Math.max(4, Math.round((b1 - b0) / 0.3))
-          const lumps = []
-          for (let i = 0; i < n; i++) {
-            const rad = 0.19 + rb() * 0.1
-            lumps.push({
-              u: b0 + 0.06 + ((b1 - b0 - 0.12) * (i + 0.5)) / n,
-              y: bt + 0.1 + rb() * 0.16,
-              r: rad,
-            })
-          }
-          const topAt = (u) => {
-            let y = bt + 0.02
-            for (const l of lumps) {
-              const d = u - l.u
-              if (Math.abs(d) < l.r)
-                y = Math.max(y, l.y + Math.sqrt(l.r * l.r - d * d))
-            }
-            return y
-          }
-          const mound = [
-            GZ(b1 - 0.02, bt - 0.04, zm),
-            GZ(b0 + 0.02, bt - 0.04, zm),
-          ]
-          const m = Math.ceil(
-            ((b1 - b0) / 0.05) * Math.min(1, s / (lod >= 3 ? 40 : 60)),
-          )
-          for (let i = 0; i <= m; i++) {
-            const u = b0 + 0.02 + ((b1 - b0 - 0.04) * i) / m
-            mound.push(GZ(u, topAt(u), zm))
-          }
-          const tufts = []
-          const blooms = []
-          for (const l of lumps) {
-            const [mx, my] = GZ(l.u + (rb() - 0.5) * l.r, l.y + l.r * 0.8, zm)
-            if (rb() > 0.3) blooms.push([mx, my, s])
-            if (rb() > 0.55 && lod >= 3)
-              tufts.push([
-                mx,
-                my,
-                -90 + (rb() - 0.5) * 70,
-                s * (0.16 + rb() * 0.16),
-              ])
-          }
-          add(
-            'plant',
-            poly(mound) +
-              flicks(tufts, { w: Math.max(1.2, fine * 2), seed: k + 73 }),
-          )
-          if (lod >= 3)
-            add('plantS', formShadow(mound, { depth: s * 0.1, seed: k + 74 }))
-          add(
-            'frontInk',
-            outline(mound, {
-              w: fine * 1.5,
-              min: 0.3,
-              gap: 0.75,
-              seed: k + 75,
-              tipLen: 6,
-            }),
-          )
-          for (const [x, y, ss] of blooms) {
-            const rr = Math.max(1.2, ss * 0.065)
-            if (lod < 3) {
-              add('bloom', circle(x, y + rr * 0.3, rr * 1.25))
-              continue
-            }
-            add(
-              'bloom',
-              circle(x, y, rr) +
-                circle(x + rr * 1.1, y + rr * 0.5, rr * 0.85) +
-                circle(x - rr, y + rr * 0.6, rr * 0.8),
-            )
-            add(
-              'frontInk',
-              circle(x + rr * 0.2, y + rr * 0.3, Math.max(0.5, rr * 0.35)),
-            )
-          }
-        }
-      }
-      if (lod >= 3) {
-        if (kind === 'blind') {
-          // a venetian blind pulled two-thirds down, hanging crooked
-          const yb = y0 + hh * 0.4
-          const tilt = 0.12
-          add(
-            'blind',
-            poly([
-              Q(u0 + 0.04, y1 - 0.04),
-              Q(u1 - 0.04, y1 - 0.04),
-              Q(u1 - 0.04, yb - tilt),
-              Q(u0 + 0.04, yb + tilt),
-            ]),
-          )
-          let sl = ''
-          for (let yy = y1 - 0.18; yy > yb; yy -= 0.13) {
-            const f = (y1 - yy) / (y1 - yb)
-            sl += seg(
-              Q(u0 + 0.06, yy + tilt * f * 0.3),
-              Q(u1 - 0.06, yy - tilt * f),
-            )
-          }
-          add('fineInk', sl)
-          add(
-            'ink',
-            dash(
-              Q(u0 + 0.04, yb + tilt),
-              Q(u1 - 0.04, yb - tilt),
-              fine * 1.2,
-              k,
-            ),
-          )
-        } else if (kind === 'curtain') {
-          const cc = [
-            Q(u0 + 0.03, y1 - 0.03),
-            Q(u0 + Math.min(0.5, w * 0.3), y1 - 0.03),
-            Q(u0 + Math.min(0.2, w * 0.1), y0 + hh * 0.45),
-            Q(u0 + Math.min(0.3, w * 0.16), y0 + 0.03),
-            Q(u0 + 0.03, y0 + 0.03),
-          ]
-          const cc2 = [
-            Q(u1 - 0.03, y1 - 0.03),
-            Q(u1 - Math.min(0.45, w * 0.26), y1 - 0.03),
-            Q(u1 - Math.min(0.15, w * 0.08), y0 + hh * 0.5),
-            Q(u1 - 0.03, y0 + hh * 0.3),
-          ]
-          add('curtain', poly(cc) + poly(cc2))
-          add(
-            'ink',
-            thin(cc, { w: fine, seed: k + 3 }) +
-              thin(cc2, { w: fine, seed: k + 4 }),
-          )
-        } else if (kind === 'ac' && !opts.box) {
-          // a window AC unit jammed in the bottom sash
-          const ab = [
-            Q(u0 + w * 0.18, y0 + 0.02),
-            Q(u1 - w * 0.18, y0 + 0.02),
-            Q(u1 - w * 0.18, y0 + hh * 0.36),
-            Q(u0 + w * 0.18, y0 + hh * 0.36),
-          ]
-          add('acBox', poly(ab))
-          let grille = ''
-          for (let i = 1; i < 5; i++) {
-            const yy = y0 + (hh * 0.34 * i) / 5
-            grille += seg(Q(u0 + w * 0.24, yy), Q(u1 - w * 0.24, yy))
-          }
-          add('fineInk', grille)
-          add('ink', dashes(ab, { w: fine * 1.4, seed: k + 5 }))
-          // a rust drip down the siding below it
-          add(
-            'rust',
-            poly([
-              Q(cu - 0.04, y0 - t - 0.3),
-              Q(cu + 0.05, y0 - t - 0.3),
-              Q(cu + 0.02, y0 - 1.0),
-              Q(cu - 0.02, y0 - 1.1),
-            ]),
-          )
-        }
-      }
-    }
-    add(
-      'ink',
-      (lod >= 3 ? edges : dashes)(frame, {
-        w: sw * 0.75,
-        seed: k,
-        over: sw * 0.9,
-        light: LIGHT,
-      }) + thin(glass, { w: fine, seed: k + 1 }),
-    )
-  }
-
-  // Street-wall windows (perspective quads on the wall plane).
-  const sWin = (za, zb2, y0, y1, k) => {
-    const t = 0.14
-    const frame = [
-      Sw(y0 - t, za - t),
-      Sw(y0 - t, zb2 + t),
-      Sw(y1 + t, zb2 + t),
-      Sw(y1 + t, za - t),
-    ]
-    const glass = [Sw(y0, za), Sw(y0, zb2), Sw(y1, zb2), Sw(y1, za)]
-    add(lit ? 'trimG' : 'trimS', poly(frame))
-    const lightK = nightWin()
-    add(glassKey[lightK], poly(glass))
-    if (lightK === 'warm') {
-      const spill = (a, b, c0, d) =>
-        poly(ccw([Sw(a, c0), Sw(a, d), Sw(b, d), Sw(b, c0)]))
-      add('nDots', spill(y0 - 0.75, y1 + 0.3, za - 0.42, zb2 + 0.42))
-      add('nFlat', spill(y0 - 0.42, y1 + 0.14, za - 0.2, zb2 + 0.2))
-    }
-    if (lod >= 2) {
-      // deep recess: the wall's thickness shows on the near jamb
-      add(
-        'recess',
-        poly([Sw(y1, za), Sw(y1, zb2), Sw(y1 - 0.18, zb2), Sw(y1 - 0.18, za)]),
-      )
-      add(
-        'recess',
-        poly([Sw(y0, za), Sw(y1, za), Sw(y1, za, -0.18), Sw(y0, za, -0.18)]),
-      )
-      const ym = (y0 + y1) / 2
-      add(
-        'mull',
-        poly([
-          Sw(ym - 0.05, za),
-          Sw(ym - 0.05, zb2),
-          Sw(ym + 0.05, zb2),
-          Sw(ym + 0.05, za),
-        ]),
-      )
-      add(
-        lightK === 'dark' ? 'glassLit' : lightK === 'warm' ? 'glassLitW' : '',
-        poly([
-          Sw(y1 - 0.1, za + (zb2 - za) * 0.5),
-          Sw(y1 - 0.1, za + (zb2 - za) * 0.7),
-          Sw(y0 + 0.1, za + (zb2 - za) * 0.35),
-          Sw(y0 + 0.1, za + (zb2 - za) * 0.15),
-        ]),
-      )
-    }
-    add(
-      'ink',
-      dashes(frame, { w: sw * 0.7, seed: k }) +
-        thin(glass, { w: fine, seed: k + 1 }),
-    )
-  }
-
-  const d0 = dz - 0.5
-  const d1 = dz + 0.5
-  const dt = 2.15
-  if (lod >= 1) {
-    // gable windows (a picture window on a bungalow, two per floor otherwise)
-    const cottage = variant === 0
-    gWins.forEach(([u0, u1, y0, y1, kind], i) => {
-      const ground = y0 < 2
-      let shut = 0
-      if (cottage) {
-        const room = Math.min(
-          u0 - 0.14 - 0.06 - 0.55,
-          two ? (width * 0.13 - 0.4) / 2 : 9,
-        )
-        if (room >= 0.26) shut = Math.min(0.42, room)
-      }
-      gWin(u0, u1, y0, y1, kind, S0 + 20 + i * 4, {
-        shut,
-        box: cottage && ground,
-      })
-    })
-    if (bay) {
-      const { bu0, bu1, bd } = bay
-      gWin(bu0 + 0.24, bu1 - 0.24, 0.8, 2.0, pick(0), S0 + 36, {
-        z: z0 - bd,
-        panes: 3,
-      })
-    }
-    if (lod >= 2) {
-      // attic vent: a louvred lozenge, or a round vent
-      if (detail % 2 === 0) {
-        const vent = [
-          G(half - vw, vy),
-          G(half, vy + vw * 0.9),
-          G(half + vw, vy),
-          G(half, vy - vw * 0.9),
-        ]
-        add('trimG', poly(vent))
-        add('ink', dashes(vent, { w: fine * 1.6, seed: S0 + 37 }))
-        add(
-          'fineInk',
-          seg(G(half - vw * 0.55, vy + 0.1), G(half + vw * 0.55, vy + 0.1)) +
-            seg(G(half - vw * 0.6, vy - 0.1), G(half + vw * 0.6, vy - 0.1)),
-        )
-      } else {
-        const [vx, vY] = G(half, vy)
-        const R = vw * 0.8 * ppu
-        const ring = []
-        for (let i = 0; i < 20; i++) {
-          const a = (i / 20) * Math.PI * 2
-          ring.push([vx + Math.cos(a) * R, vY + Math.sin(a) * R])
-        }
-        add('trimG', poly(ring))
-        add(
-          'ink',
-          outline(ring, { w: fine * 1.7, min: 0.55, gap: 1.2, seed: S0 + 37 }),
-        )
-        let lv = ''
-        for (let i = -1; i <= 1; i++) {
-          const yy = vY + i * R * 0.42
-          const hw = Math.sqrt(Math.max(0, R * R - (i * R * 0.42) ** 2)) * 0.78
-          lv += seg([vx - hw, yy], [vx + hw, yy])
-        }
-        add('fineInk', lv)
-      }
-    }
-
-    // street wall: a window per floor, then the door
-    const mid = (z0 + z1) / 2
-    let wa
-    if (porch) wa = dz >= mid ? z0 + 0.55 : z1 - 1.55
-    else wa = dz < mid ? z1 - 1.9 : z0 + 0.9
-    sWin(wa, wa + (porch ? 1.0 : 1.1), 1.05, 2.45, S0 + 40)
-    if (two) {
-      sWin(z0 + 0.9, z0 + 2.0, 3.3, 4.6, S0 + 44)
-      sWin(z1 - 2.0, z1 - 0.9, 3.3, 4.6, S0 + 48)
-    }
-
-    // the door, recessed, with a small window
-    const doorFrame = [
-      Sw(0.32, d0 - 0.14),
-      Sw(0.32, d1 + 0.14),
-      Sw(dt + 0.14, d1 + 0.14),
-      Sw(dt + 0.14, d0 - 0.14),
-    ]
-    const doorQ = [Sw(0.32, d0), Sw(0.32, d1), Sw(dt, d1), Sw(dt, d0)]
-    add(lit ? 'trimG' : 'trimS', poly(doorFrame))
-    add('door', poly(doorQ))
-    if (lod >= 2) {
-      add(
-        'recess',
-        poly([Sw(dt, d0), Sw(dt, d1), Sw(dt - 0.2, d1), Sw(dt - 0.2, d0)]),
-      )
-      const pane = [
-        Sw(1.45, d0 + 0.22),
-        Sw(1.45, d1 - 0.22),
-        Sw(1.95, d1 - 0.22),
-        Sw(1.95, d0 + 0.22),
+  // ---- quoins up the facade corner (Italianates)
+  const quoins = (st.bay === 'canted' && lod >= 2) || null
+  if (quoins) {
+    let q = ''
+    let qi = ''
+    let i = 0
+    for (let y = 0.2; y + 0.3 < top - 0.1; y += 0.38, i++) {
+      const long = i % 2 === 0
+      const a = [
+        Gs(long ? 0.5 : 0.3, y),
+        Gs(0, y),
+        Gs(0, y + 0.3),
+        Gs(long ? 0.5 : 0.3, y + 0.3),
       ]
-      add(home ? 'glassW' : 'glass', poly(pane))
-      add(
-        'ink',
-        thin(pane, { w: fine, seed: S0 + 52 }) +
-          thin(
-            [
-              Sw(0.55, d0 + 0.22),
-              Sw(0.55, d1 - 0.22),
-              Sw(1.2, d1 - 0.22),
-              Sw(1.2, d0 + 0.22),
-            ],
-            { w: fine, seed: S0 + 53 },
-          ),
-      )
-      const [kx, ky] = Sw(1.1, d1 - 0.14)
-      add('lamp', circle(kx, ky, Math.max(0.8, layout.pxPerUnit(dz) * 0.05)))
+      q += poly(a)
+      if (lod >= 3) qi += ring(a, fine)
     }
-    add(
-      'ink',
-      dashes(doorFrame, { w: sw * 0.8, seed: S0 + 50 }) +
-        thin(doorQ, { w: fine * 1.2, seed: S0 + 51 }),
-    )
+    add('F', 'quoin', q)
+    add('F', 'ink', qi)
   }
 
-  // ======================================================== drainpipe, dish, cracks
-  if (lod >= 3) {
-    // drainpipe down the near corner of the gable, with a kink and a shoe
-    const pu = 0.18
+  // ---- the QA's roof, sloping up over the side wall to the ridge
+  if (qa) {
+    const { zm, apex, k } = pl.gable
+    const ye = wallH - k * OVZ
+    const slope = [
+      S(z0 - OVZ, OVR, ye),
+      S(z0 - OVZ, -RIDGE, ye),
+      S(zm, -RIDGE, apex),
+      S(zm, OVR, apex),
+    ]
+    // the flat roof behind it hides behind a capped parapet
+    const pCap = [
+      Gs(RIDGE, wallH + 0.1),
+      Gs(W, wallH + 0.1),
+      Gs(W, wallH - 0.08),
+      Gs(RIDGE, wallH - 0.08),
+    ]
+    add('F', 'trim', poly(pCap))
+    if (lod >= 2) add('F', 'ink', thin(pCap, { w: fine, seed: S0 + 4 }))
+    add('F', 'roof', poly(slope))
+    // shingle courses (and hatching: the slope faces away from the sun)
+    if (lod >= 1) {
+      let sh = ''
+      const nC = lod >= 3 ? 8 : 4
+      for (let i = 1; i < nC; i++) {
+        const t = i / nC
+        const zz = z0 - OVZ + (zm - z0 + OVZ) * t
+        const yy = ye + (apex - ye) * t
+        sh += seg(S(zz, OVR, yy), S(zz, -RIDGE, yy))
+      }
+      add('F', 'fine', sh)
+    }
+    const fascia = [
+      S(z0 - OVZ, OVR, ye),
+      S(z0 - OVZ, -RIDGE, ye),
+      S(z0 - OVZ, -RIDGE, ye - 0.2),
+      S(z0 - OVZ, OVR, ye - 0.2),
+    ]
+    add('F', 'trim', poly(fascia))
+    add(
+      'F',
+      'ink',
+      heavy(slope, { w: sw, seed: S0 + 5, over: sw * ovK }) +
+        thin(fascia, { w: fine * 1.2, seed: S0 + 6 }),
+    )
+    // iron cresting along the ridge
+    if (lod >= 3) {
+      let cr = ''
+      for (let u = 0.3; u < RIDGE; u += 0.32) {
+        const [x0, y0] = S(zm, -u, apex)
+        const [, y1] = S(zm, -u, apex + 0.32)
+        cr += seg([x0, y0], [x0, y1])
+      }
+      add(
+        'F',
+        'fine',
+        cr + seg(S(zm, -0.2, apex + 0.24), S(zm, -RIDGE, apex + 0.24)),
+      )
+    }
+  }
+
+  // ---- side wall windows, the pipe, ivy, a gas meter
+  sideWins.forEach(([u0, u1, y0, y1, head, dressK]) =>
+    win(Fside, su(u1), su(u0), y0, y1, { head, dress: dressK }),
+  )
+  if (hero && lod >= 2) {
+    // a drainpipe down from the roof, with a kink and a shoe
+    const pu = house.cottage ? 4.25 : 3.7
+    const yTop = qa ? wallH - 0.15 : sideTop - 0.1
     const pipe = [
-      G(pu, h - 0.1),
-      G(pu, 0.9),
-      G(pu + 0.25, 0.55),
-      G(pu + 0.25, 0.1),
+      Gs(pu, yTop),
+      Gs(pu, 0.9),
+      Gs(pu - 0.25, 0.55),
+      Gs(pu - 0.25, 0.08),
     ]
     const pw = Math.max(1.4, ppu * 0.1)
     add(
+      'F',
       'pipe',
       brush(densify(pipe, 6), {
         w: pw,
@@ -1361,717 +1146,1363 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
       }),
     )
     add(
+      'F',
       'ink',
       brush(
         densify(
-          pipe.map(([x, y]) => [x - pw * 0.5 * side, y]),
+          pipe.map(([x, y]) => [x + pw * 0.5, y]),
           6,
         ),
         { w: fine, taper: 0.05, head: 1, tail: 1, seed: S0 + 91 },
       ),
     )
-    for (const y of [1.8, h - 0.6]) {
-      const [bx, by] = G(pu, y)
+    for (const y of [1.8, yTop - 0.7]) {
+      const [bx, by] = Gs(pu, y)
       add(
+        'F',
         'ink',
         `M${n1(bx - pw * 0.7)},${n1(by)}h${n1(pw * 1.4)}v${n1(fine * 1.4)}h${n1(
           -pw * 1.4,
         )}Z`,
       )
     }
-    // a satellite dish bolted high on the gable, every one aimed the same way
-    const spot =
-      detail === 3
-        ? null
-        : [
-            [width - 0.75, h - 0.7],
-            [width - 0.75, h - 1.6],
-            [width * 0.5 + 1.1, h - 0.7],
-            [width - 1.3, h + 0.08],
-            [1.3, h + 0.08],
-            [1.05, h - 0.7],
-          ].find(([u, y]) => free(u - side * 0.14, y + 0.22, 0.42))
-    if (spot) {
-      const [mx, my] = G(spot[0], spot[1])
-      const R = ppu * 0.4
-      const a = -0.62 // tilt: the dish faces up and to the left
-      const ca = Math.cos(a)
-      const sa = Math.sin(a)
-      const cx = mx - R * 0.35
-      const cy = my - R * 0.55
-      const E = (rx, ry, ox = 0, oy = 0, n = 18) => {
-        const out = []
-        for (let i = 0; i < n; i++) {
-          const t = (i / n) * Math.PI * 2
-          const x = Math.cos(t) * rx + ox
-          const y = Math.sin(t) * ry + oy
-          out.push([cx + x * ca - y * sa, cy + x * sa + y * ca])
+    // ivy climbing out of the ground near the back of the wall: a few
+    // wandering stems hung with small rounded leaf clumps
+    if (lod >= 3) {
+      const ri = rng(S0 + 60)
+      const u0 = W - 2.5
+      let iv = ''
+      let ivS = ''
+      let ivI = ''
+      let stems = ''
+      for (let j = 0; j < 3; j++) {
+        let uu = u0 + 0.35 + j * 0.7 + ri() * 0.25
+        const h = 1.8 + j * 0.6 + ri() * 1.2
+        const stem = []
+        for (let y = 0.05; y < h; y += 0.26) {
+          stem.push(Gs(uu, y))
+          uu += (ri() - 0.45) * 0.3
         }
-        return out
+        if (stem.length < 2) continue
+        stems += brush(densify(stem, 4), {
+          w: fine * 1.4,
+          taper: 0.5,
+          head: 0.6,
+          tail: 0.15,
+          seed: S0 + 62 + j,
+        })
+        stem.forEach(([x, y], i) => {
+          if (i === 0) return
+          // leaves alternate either side of the stem, smaller toward the tip
+          const k = 1 - (i / stem.length) * 0.4
+          const R = ppu * (0.21 + ri() * 0.09) * k
+          const sd = i % 2 ? 1 : -1
+          const lf = blob(
+            x + sd * R * (0.55 + ri() * 0.3),
+            y + (ri() - 0.5) * R * 0.5,
+            R,
+            R * 0.8,
+            { n: 9, rough: 0.14, spike: 0, seed: S0 + 63 + j * 20 + i },
+          )
+          iv += poly(lf)
+          // the leaf's shaded lower half
+          const [lx, ly] = lf.reduce(
+            (m, q) => [m[0] + q[0] / lf.length, m[1] + q[1] / lf.length],
+            [0, 0],
+          )
+          const on = lf.map(([qx, qy]) => (qx - lx) * 0.5 + (qy - ly) > 0)
+          const i0 = on.findIndex(
+            (v, q) => v && !on[(q + on.length - 1) % on.length],
+          )
+          const half = [[lx, ly]]
+          for (let q = 0; i0 >= 0 && q < lf.length; q++) {
+            const qi = (i0 + q) % lf.length
+            if (!on[qi]) break
+            half.push(lf[qi])
+          }
+          if (half.length > 2) ivS += poly(half)
+          ivI += outline(lf, {
+            w: fine * 1.15,
+            min: 0.25,
+            gap: 0.55,
+            seed: S0 + 80 + j * 20 + i,
+            tipLen: 3,
+          })
+        })
       }
-      const rim = E(R, R * 0.42)
-      add('dish', poly(rim))
-      add('dishIn', poly(E(R * 0.8, R * 0.26, R * 0.06, R * 0.09)))
+      add('F', 'ink', stems)
+      add('F', 'ivy', iv)
+      add('F', 'ivyS', ivS)
+      add('F', 'ink', ivI)
+    }
+  }
+
+  // the side wall's outline
+  add(
+    'F',
+    'ink',
+    heavy(sidePts, { w: sw, seed: S0 + 130, over: sw * 1.2 * ovK }),
+  )
+
+  // ============================================================ the facade
+  const Ffac = face(
+    [
+      [z0, 0],
+      [z1, 0],
+    ],
+    'F',
+    'street',
+  )
+  const D = z1 - z0
+  const facTop = qa ? wallH : wallH - CROWN
+  const facPts = patch(Ffac, 0, D, 0, facTop)
+  add('F', Ffac.wall, poly(facPts))
+  if (!lit) hatchOn('F', facPts)
+  // the water table over the raised basement, the belt course between the
+  // storeys, and the near corner board
+  const bands = (F, s0, s1, L = F.layer) => {
+    if (lod < 1) return
+    let d = poly(patch(F, s0, s1, B - 0.1, B + 0.06, 0.05))
+    if (!house.cottage) d += poly(patch(F, s0, s1, f2 - 0.12, f2 + 0.05, 0.05))
+    add(L, F.trim, d)
+    if (lod >= 2)
       add(
+        L,
         'ink',
-        outline(rim, { w: fine * 1.7, min: 0.45, gap: 1.2, seed: S0 + 93 }),
-      )
-      // feed arm out of the bowl with the LNB on its end
-      const nx = sa
-      const ny = -ca
-      const tip = [
-        cx + nx * R * 0.95 - ca * R * 0.15,
-        cy + ny * R * 0.95 - sa * R * 0.15,
-      ]
-      add(
-        'ink',
-        brush(densify([[cx, cy], tip], 3), {
-          w: fine * 1.3,
-          taper: 0.1,
-          head: 0.8,
-          tail: 0.6,
-          seed: S0 + 94,
-        }) + circle(tip[0], tip[1], Math.max(1, fine * 1.6)),
-      )
-      // the bracket back to the wall
-      add(
-        'ink',
-        brush(
-          densify(
-            [
-              [cx - nx * R * 0.3, cy - ny * R * 0.3],
-              [mx, my],
-            ],
-            3,
-          ),
-          {
-            w: fine * 1.5,
-            taper: 0.1,
-            head: 0.8,
-            tail: 0.8,
-            seed: S0 + 95,
-          },
+        dash(
+          F.at(s0, B - 0.1, 0.05),
+          F.at(s1, B - 0.1, 0.05),
+          fine * 1.4,
+          S0 + s0 * 10,
         ) +
-          `M${n1(mx - fine * 2)},${n1(my - fine * 2.5)}h${n1(fine * 4)}v${n1(
-            fine * 5,
-          )}h${n1(-fine * 4)}Z`,
+          (house.cottage
+            ? ''
+            : dash(
+                F.at(s0, f2 - 0.12, 0.05),
+                F.at(s1, f2 - 0.12, 0.05),
+                fine * 1.4,
+                S0 + s1 * 10,
+              )),
+      )
+  }
+  bands(Ffac, 0, D)
+  if (lod >= 1 && !quoins) {
+    // corner board at the near end
+    const cb = patch(Ffac, 0, 0.16, 0, facTop, 0.03)
+    add('F', Ffac.trim, poly(cb))
+    if (lod >= 2) add('F', 'ink', thin(cb, { w: fine, seed: S0 + 12 }))
+  }
+  // basement rustication
+  if (lod >= 3) {
+    let rs = ''
+    for (let y = 0.4; y < B - 0.15; y += 0.36)
+      rs += seg(Ffac.at(0.05, y), Ffac.at(D, y))
+    add('F', 'siding', rs)
+  }
+
+  const floors = house.cottage
+    ? [[B + st.sill, top - 0.5]]
+    : [
+        [B + st.sill, f2 - 0.4],
+        [f2 + st.sill, top - 0.45],
+      ]
+  const heads = {
+    cottage: ['arch'],
+    italianate: ['pediment', 'arch'],
+    stick: ['ears', 'ears'],
+    queenAnne: ['flat', 'flat'],
+    edwardian: ['flat', 'flat'],
+  }[house.style]
+  const dressings = ['curtain', 'blind', 'plant', null]
+  const dressAt = (i) => dressings[(seed + detail + i) % dressings.length]
+
+  // ---- the entry: a panelled door with a glazed transom (gilded numbers),
+  // slightly recessed in a cased opening
+  const dzO = ze - z0 // the door's s on the facade
+  const DR = 0.18 // recess
+  const yD = B + 2.4
+  const yT = yD + 0.45
+  const Fdoor = face(
+    [
+      [z0, -DR],
+      [z1, -DR],
+    ],
+    'F',
+    'street',
+  )
+  let transom = null
+  if (lod >= 1) {
+    const caseP = patch(Ffac, dzO - 0.68, dzO + 0.68, B, yT + 0.16, 0.02)
+    add('F', Ffac.trim, poly(caseP))
+    const open = patch(Ffac, dzO - 0.55, dzO + 0.55, B, yT)
+    add('F', 'ink', poly(open))
+    const doorP = patch(Fdoor, dzO - 0.48, dzO + 0.48, B, yD)
+    add('F', 'door', poly(doorP))
+    const tr = patch(Fdoor, dzO - 0.48, dzO + 0.48, yD + 0.08, yT - 0.04)
+    add('F', home ? 'glassW' : 'glass', poly(tr))
+    transom = tr
+    if (lod >= 2) {
+      // the door's glazed upper panel and its lower panels
+      const pane = patch(Fdoor, dzO - 0.3, dzO + 0.3, B + 1.35, yD - 0.22)
+      add('F', home ? 'glassW' : 'glass', poly(pane))
+      const p1 = patch(Fdoor, dzO - 0.32, dzO - 0.05, B + 0.25, B + 1.1)
+      const p2 = patch(Fdoor, dzO + 0.05, dzO + 0.32, B + 0.25, B + 1.1)
+      add('F', 'deep', poly(p1) + poly(p2))
+      // the near jamb of the recess in shadow
+      const [uL, dir] = leftEnd(Fdoor, dzO - 0.48, dzO + 0.48, B)
+      add(
+        'F',
+        'ink',
+        poly([
+          Fdoor.at(uL, B),
+          Fdoor.at(uL + dir * 0.1, B),
+          Fdoor.at(uL + dir * 0.1, yT),
+          Fdoor.at(uL, yT),
+        ]) +
+          thin(pane, { w: fine, seed: S0 + 52 }) +
+          thin(p1, { w: fine * 0.9, seed: S0 + 53 }) +
+          thin(p2, { w: fine * 0.9, seed: S0 + 54 }) +
+          dash(
+            Fdoor.at(dzO - 0.48, yD + 0.04),
+            Fdoor.at(dzO + 0.48, yD + 0.04),
+            fine * 1.6,
+            S0 + 55,
+          ),
+      )
+      const [kx, ky] = Fdoor.at(dzO + (lit ? 0.36 : -0.36), B + 1.2)
+      add(
+        'F',
+        'cap',
+        circle(kx, ky, Math.max(0.8, layout.pxPerUnit(ze) * 0.05)),
       )
     }
-    // a crack running up out of the plinth
     add(
+      'F',
       'ink',
-      brush(
-        densify(
-          [
-            G(width * 0.3, 0.5),
-            G(width * 0.33, 0.3),
-            G(width * 0.31, 0.14),
-            G(width * 0.35, 0),
-          ],
-          4,
-        ),
-        { w: fine * 1.3, taper: 0.4, head: 0.1, tail: 0.02, seed: S0 + 110 },
-      ),
+      thin(caseP, { w: fine * 1.5, seed: S0 + 50 }) +
+        thin(doorP, { w: fine * 1.2, seed: S0 + 51 }),
     )
   }
 
-  // ======================================================== roof (street-side slope)
-  const nR = 6
-  const ridgeLine = []
-  const eaveLine = []
-  for (let i = 0; i <= nR; i++) {
-    const z = zr + ((zb - zr) * i) / nR
-    ridgeLine.push(P(xm, ridge + T - sagAt(z), z))
-    eaveLine.push(P(xe, he + T - sagAt(z) * 0.4, z))
+  // ---- facade windows: over the door, and a Queen Anne's beside its turret
+  if (lod >= 0 && !house.cottage) {
+    win(Ffac, dzO - 0.45, dzO + 0.45, floors[1][0], floors[1][1], {
+      head: heads[1],
+      dress: dressAt(5),
+    })
   }
-  const roof = [...eaveLine, ...ridgeLine.slice().reverse()]
-  add('roof', poly(roof))
-  if (lod >= 1) {
-    // shingle courses along the slope + hatching on a shaded slope
-    let sh = ''
-    for (let k = 1; k < 6; k++) {
-      const t = k / 6
-      const pts = []
-      for (let i = 0; i <= nR; i++) {
-        const z = zr + ((zb - zr) * i) / nR
-        pts.push(
-          P(
-            xe + (xm - xe) * t,
-            he + T + (ridge - he) * t - sagAt(z) * (0.4 + 0.6 * t),
-            z,
-          ),
-        )
-      }
-      sh += poly(pts, false)
-    }
-    add('shingle', sh)
-    if (!lit)
-      add(
-        'shingle',
-        hatch(roof, {
-          angle: 75,
-          gap: Math.max(lod >= 3 ? 3 : 3.6, ppu * 0.15),
-          seed: S0 + 120,
-          jitter: 0.3,
+  if (qa) {
+    const gapA = pl.nearBay ? zb : ze + 0.8
+    const gapB = pl.nearBay ? ze - 0.8 : za
+    if (gapB - gapA > 1.3) {
+      const m = (gapA + gapB) / 2 - z0
+      floors.forEach(([y0, y1], i) =>
+        win(Ffac, m - 0.42, m + 0.42, y0, y1, {
+          head: heads[i],
+          dress: dressAt(6 + i),
         }),
       )
-  }
-  add(
-    'roofInk',
-    edges(
-      roof.filter(
-        (_, i) => i === 0 || i === nR || i === nR + 1 || i === roof.length - 1,
-      ),
-      { w: sw, seed: S0 + 121, over: sw * ovK },
-    ) +
-      brush(ridgeLine, {
-        w: sw * 1.1,
-        taper: 0.1,
-        head: 0.6,
-        tail: 0.6,
-        seed: S0 + 122,
-      }) +
-      brush(eaveLine, {
-        w: sw * 1.2,
-        taper: 0.1,
-        head: 0.6,
-        tail: 0.6,
-        seed: S0 + 123,
-      }),
-  )
-
-  // ---- dormer on the street slope (variant 2)
-  const dorm = variant === 2 ? dormerOf(house, F) : null
-  if (dorm) {
-    const { a, hw, yb, yt, ya } = dorm
-    const zc = dorm.dz
-    const zN = zc - hw
-    const zF = zc + hw
-    const D = (d, y, z) => P(xi + side * (a - d), y, z) // dormer front plane, d toward the street
-    const U = (u, y, z) => P(xi + side * u, y, z)
-    const uB = a + (yt - yb) / slope
-    const front = [
-      D(0, yb, zN),
-      D(0, yb, zF),
-      D(0, yt, zF),
-      D(0, ya, zc),
-      D(0, yt, zN),
-    ]
-    const cheek = [D(0, yb, zN), D(0, yt, zN), U(uB, yt, zN)]
-    add('dormS', poly(cheek))
-    add('dormF', poly(front))
-    // window
-    const g0 = zc - 0.42
-    const g1 = zc + 0.42
-    const w0 = yb + 0.16
-    const w1 = yt - 0.1
-    const glass = [D(0, w0, g0), D(0, w0, g1), D(0, w1, g1), D(0, w1, g0)]
-    add(nightWin() === 'dark' ? 'dormG' : 'dormGW', poly(glass))
-    // recess (top and near jamb) in spot black
-    add(
-      'soffit',
-      poly([
-        D(0, w1, g0),
-        D(0, w1, g1),
-        D(0, w1 - 0.14, g1),
-        D(0, w1 - 0.14, g0),
-      ]) +
-        poly([D(0, w0, g0), D(0, w1, g0), D(-0.14, w1, g0), D(-0.14, w0, g0)]),
-    )
-    // trim: a frame ring round the glass, the mullion, and the barge boards
-    const fo = [
-      D(0, w0 - 0.12, g0 - 0.12),
-      D(0, w0 - 0.12, g1 + 0.12),
-      D(0, w1 + 0.1, g1 + 0.12),
-      D(0, w1 + 0.1, g0 - 0.12),
-    ]
-    add('barge', poly(fo) + poly(glass.slice().reverse()))
-    add(
-      'barge',
-      poly([
-        D(0, w0, zc - 0.04),
-        D(0, w0, zc + 0.04),
-        D(0, w1, zc + 0.04),
-        D(0, w1, zc - 0.04),
-      ]),
-    )
-    const o = 0.14
-    const dRoof = [
-      D(o, yt - 0.05, zN - o),
-      D(o, ya + 0.08, zc),
-      U(a + (ya + 0.08 - yb) / slope, ya + 0.08, zc),
-      U(a + (yt - 0.05 - yb) / slope + 0.05, yt - 0.05, zN - o),
-    ]
-    add('dormR', poly(dRoof))
-    const barge = [
-      D(o, yt - 0.05, zN - o),
-      D(o, ya + 0.08, zc),
-      D(o, yt - 0.05, zF + o),
-      D(o, yt - 0.2, zF + o),
-      D(o, ya - 0.08, zc),
-      D(o, yt - 0.2, zN - o),
-    ]
-    add('barge', poly(barge))
-    // ink only the edges that show: no lines under the barge or the slab
-    const E = (a0, b0, w, s) => dash(a0, b0, w, S0 + s)
-    add(
-      'roofInk',
-      E(front[0], front[4], sw * 0.8, 150) +
-        E(front[1], front[2], sw * 0.7, 151) +
-        E(front[0], front[1], fine * 1.2, 152) +
-        E(cheek[0], cheek[2], sw * 0.75, 153) +
-        E(barge[0], barge[1], fine * 1.6, 154) +
-        E(barge[1], barge[2], fine * 1.6, 155) +
-        E(barge[5], barge[4], fine, 156) +
-        E(barge[4], barge[3], fine, 157) +
-        E(dRoof[1], dRoof[2], sw * 0.8, 158) +
-        E(dRoof[2], dRoof[3], sw * 0.6, 159) +
-        E(dRoof[3], dRoof[0], sw * 0.9, 160) +
-        dashes(fo, { w: fine * 1.3, seed: S0 + 161 }) +
-        thin(glass, { w: fine, seed: S0 + 162 }),
-    )
-  }
-
-  // bargeboard (front edge of the roof) and the spot-black soffit under it
-  const bb = [
-    P(xe, he - sagAt(zr) * 0.4, zr),
-    P(xm, ridge - sag * 0.4, zr),
-    P(xoe, he, zr),
-    P(xoe, he + T, zr),
-    P(xm, ridge + T - sag * 0.4, zr),
-    P(xe, he + T, zr),
-  ]
-  add(
-    'soffit',
-    poly([
-      P(xe, he, zr),
-      P(xm, ridge - sag * 0.4, zr),
-      P(xoe, he, zr),
-      G(width, h),
-      G(half, ridge - sag * 0.4),
-      G(0, h),
-    ]),
-  )
-  add('barge', poly(bb))
-  add(
-    'roofInk',
-    (lod >= 3 ? edges : dashes)(bb, {
-      w: sw * 0.9,
-      seed: S0 + 124,
-      over: sw * 0.7 * ovK,
-    }),
-  )
-  // gutter along the street-side eave
-  if (lod >= 2) {
-    const gut = eaveLine.map((p, i) => {
-      const z = zr + ((zb - zr) * i) / nR
-      return P(xe - side * 0.12, he - 0.05 - sagAt(z) * 0.4, z)
-    })
-    add(
-      'gutter',
-      brush(gut, {
-        w: Math.max(1.2, ppu * 0.16),
-        taper: 0.02,
-        head: 1,
-        tail: 1,
-        seed: S0 + 125,
-      }),
-    )
-    add(
-      'roofInk',
-      brush(
-        gut.map(([x, y]) => [x, y + Math.max(0.8, ppu * 0.08)]),
-        { w: fine * 1.2, taper: 0.05, head: 1, tail: 1, seed: S0 + 126 },
-      ),
-    )
-  }
-
-  // wall outlines (heavier on the shadow side, overshooting corners)
-  add(
-    'wallInk',
-    edges(gable, {
-      w: sw,
-      seed: S0 + 130,
-      over: sw * 1.2 * ovK,
-      light: LIGHT,
-      min: 0.5,
-    }),
-  )
-  add(
-    'wallInk',
-    edges(street, {
-      w: sw,
-      seed: S0 + 131,
-      over: sw * ovK,
-      light: LIGHT,
-      min: 0.5,
-    }),
-  )
-
-  // ======================================================== front of the house
-  if (lod >= 2) {
-    const step = (y0, y1, za, zb2, out, back = 0) => {
-      const top = [
-        Sw(y1, za, back),
-        Sw(y1, zb2, back),
-        Sw(y1, zb2, out),
-        Sw(y1, za, out),
-      ]
-      const front = [
-        Sw(y0, za, out),
-        Sw(y0, zb2, out),
-        Sw(y1, zb2, out),
-        Sw(y1, za, out),
-      ]
-      const end = [
-        Sw(y0, za, out),
-        Sw(y1, za, out),
-        Sw(y1, za, back),
-        Sw(y0, za, back),
-      ]
-      add('stepEnd', poly(end))
-      add('stepTop', poly(top))
-      add('stepFront', poly(front))
-      add(
-        'frontInk',
-        dashes(front, { w: fine * 1.4, seed: S0 + 60 + y1 * 10 }) +
-          thin(top, { w: fine, seed: S0 + 61 + y1 * 10 }) +
-          thin(end, { w: fine * 0.9, seed: S0 + 62 + y1 * 10 }),
-      )
-      return front
     }
-    if (porch) {
-      const p = porchOf(layout, house)
-      const { pd, pa, pb, ph, pr1, pr0, po } = p
-      // the deck, then a step down in front of the door
-      const top = [Sw(ph, pa, 0), Sw(ph, pb, 0), Sw(ph, pb, pd), Sw(ph, pa, pd)]
-      const end = [Sw(0, pa, 0), Sw(0, pa, pd), Sw(ph, pa, pd), Sw(ph, pa, 0)]
-      const s0 = dz - 0.55
-      const s1 = dz + 0.55
-      const front = [
-        Sw(0, pa, pd),
-        Sw(0, s0, pd),
-        Sw(ph * 0.5, s0, pd),
-        Sw(ph * 0.5, s1, pd),
-        Sw(0, s1, pd),
-        Sw(0, pb, pd),
-        Sw(ph, pb, pd),
-        Sw(ph, pa, pd),
-      ]
-      add('stepEnd', poly(end))
-      add('stepTop', poly(top))
-      add('stepFront', poly(front))
-      add(
-        'frontInk',
-        dashes([Sw(0, pa, pd), Sw(0, pb, pd), Sw(ph, pb, pd), Sw(ph, pa, pd)], {
-          w: fine * 1.4,
-          seed: S0 + 63,
-        }) +
-          thin(top, { w: fine, seed: S0 + 64 }) +
-          thin(end, { w: fine, seed: S0 + 65 }),
-      )
-      if (lod >= 3) {
-        // deck boards
-        let bd = ''
-        for (let z = pa + 0.3; z < pb - 0.1; z += 0.3)
-          bd += dash(
-            Sw(ph, z, 0.05),
-            Sw(ph, z, pd - 0.03),
-            fine * 0.7,
-            S0 + z * 10,
-          )
-        add('frontInk', bd)
-      }
-      step(0, ph * 0.5, s0, s1, pd + 0.42, pd)
-      // posts (the near one leans) holding up a shed roof
-      const yR = (d) => pr1 - ((pr1 - pr0) * d) / (pd + po) - 0.14
-      const dP = pd - 0.16
-      ;[
-        [pb - 0.15, 0],
-        [pa + 0.15, 0.07],
-      ].forEach(([zp, tilt], i) => {
-        const yT = yR(dP)
-        const q = 0.1
-        const face = [
-          Sw(ph, zp - q, dP + q),
-          Sw(ph, zp + q, dP + q),
-          Sw(yT, zp + q + tilt, dP + q),
-          Sw(yT, zp - q + tilt, dP + q),
-        ]
-        const sideF = [
-          Sw(ph, zp - q, dP - q),
-          Sw(ph, zp - q, dP + q),
-          Sw(yT, zp - q + tilt, dP + q),
-          Sw(yT, zp - q + tilt, dP - q),
-        ]
-        add('canopyEdge', poly(sideF) + poly(face))
-        add(
-          'frontInk',
-          dashes(face, { w: fine * 1.3, seed: S0 + 66 + i }) +
-            dash(sideF[0], sideF[3], fine * 1.1, S0 + 68 + i),
-        )
-      })
-      const roofP = [
-        Sw(pr1, pa - po, 0),
-        Sw(pr1, pb + po, 0),
-        Sw(pr0, pb + po, pd + po),
-        Sw(pr0, pa - po, pd + po),
-      ]
-      const fas = [
-        Sw(pr0, pa - po, pd + po),
-        Sw(pr0, pb + po, pd + po),
-        Sw(pr0 - 0.14, pb + po, pd + po),
-        Sw(pr0 - 0.14, pa - po, pd + po),
-      ]
-      const fasEnd = [
-        Sw(pr1, pa - po, 0),
-        Sw(pr0, pa - po, pd + po),
-        Sw(pr0 - 0.14, pa - po, pd + po),
-        Sw(pr1 - 0.14, pa - po, 0),
-      ]
-      add('canopyEdge', poly(fas) + poly(fasEnd))
-      add('canopy', poly(roofP))
-      // the porch shades the wall under it
-      add(
-        'eaveShadow',
-        poly([
-          Sw(pr1, pa, 0),
-          Sw(pr1, pb, 0),
-          Sw(pr1 - 0.8, pb, 0),
-          Sw(pr1 - 0.8, pa, 0),
-        ]),
-      )
-      add(
-        'recess',
-        poly([
-          Sw(pr1, pa, 0),
-          Sw(pr1, pb, 0),
-          Sw(pr1 - 0.12, pb, 0),
-          Sw(pr1 - 0.12, pa, 0),
-        ]),
-      )
-      let courses = ''
-      for (const k of [0.34, 0.68])
-        courses += dash(
-          Sw(pr1 - (pr1 - pr0) * k, pa - po + 0.05, (pd + po) * k),
-          Sw(pr1 - (pr1 - pr0) * k, pb + po - 0.05, (pd + po) * k),
-          fine * 0.8,
-          S0 + 69 + k * 10,
-        )
-      add(
-        'frontInk',
-        courses +
-          edges(roofP, {
-            w: sw * 0.8,
-            seed: S0 + 70,
-            over: sw * 0.5 * ovK,
-            light: LIGHT,
-            min: 0.5,
-          }) +
-          dashes(fas, { w: fine * 1.2, seed: S0 + 71 }) +
-          dashes(fasEnd, { w: fine * 1.2, seed: S0 + 72 }),
-      )
-    } else {
-      // steps: two concrete blocks stepping out toward the street
-      const f0 = step(0, 0.16, d0 - 0.3, d1 + 0.3, 0.95)
-      step(0.16, 0.32, d0 - 0.22, d1 + 0.22, 0.55)
-      if (lod >= 3) {
-        // a crack across the bottom step
-        const [a0, a1, a2] = [f0[0], f0[1], f0[2]]
-        const at = (u, v) => [
-          a0[0] + (a1[0] - a0[0]) * u + (a2[0] - a1[0]) * v,
-          a0[1] + (a1[1] - a0[1]) * u + (a2[1] - a1[1]) * v,
-        ]
-        add(
-          'frontInk',
-          brush(
-            [at(0.62, 0.95), at(0.6, 0.6), at(0.66, 0.35), at(0.63, 0.05)],
-            {
-              w: fine * 1.1,
-              taper: 0.3,
-              head: 0.3,
-              tail: 0.05,
-              seed: S0 + 74,
-            },
-          ),
-        )
-      }
-      // a slanted little canopy on two brackets
-      const cy0 = dt + 0.35
-      const cy1 = dt + 0.62
-      const can = [
-        Sw(cy1, d0 - 0.4),
-        Sw(cy1, d1 + 0.4),
-        Sw(cy0, d1 + 0.4, 0.75),
-        Sw(cy0, d0 - 0.4, 0.75),
-      ]
-      const canEdge = [
-        Sw(cy0, d0 - 0.4, 0.75),
-        Sw(cy0, d1 + 0.4, 0.75),
-        Sw(cy0 - 0.12, d1 + 0.4, 0.75),
-        Sw(cy0 - 0.12, d0 - 0.4, 0.75),
-      ]
-      add('canopy', poly(can))
-      add('canopyEdge', poly(canEdge))
-      add(
-        'recess',
-        poly([
-          Sw(cy0 - 0.12, d0 - 0.4, 0.75),
-          Sw(cy0 - 0.12, d1 + 0.4, 0.75),
-          Sw(cy1 - 0.25, d1 + 0.4, 0),
-          Sw(cy1 - 0.25, d0 - 0.4, 0),
-        ]),
-      )
-      add(
-        'frontInk',
-        dashes(can, { w: fine * 1.5, seed: S0 + 75 }) +
-          thin(canEdge, { w: fine * 1.2, seed: S0 + 76 }),
-      )
-    }
-    // porch light
-    const [lx, ly] = Sw(dt - 0.2, d0 - 0.5, 0.05)
-    const lr = Math.max(1, layout.pxPerUnit(d0) * 0.11)
-    add('bulb', circle(lx, ly, lr))
-    // at night: its glow on the wall, and a pool on the lawn by the door
-    add('nDots', poly(ccw(circlePts(lx, ly, lr * 5.5, 18))))
-    add('nFlat', poly(ccw(circlePts(lx, ly, lr * 2.8, 14))))
+  }
+
+  // ---- the porch light by the door, and its pool at the foot of the stoop
+  if (lod >= 1) {
+    const [lx, ly] = Ffac.at(dzO + (lit ? 0.85 : -0.85), B + 2.15, 0.06)
+    const lr = Math.max(1, layout.pxPerUnit(ze) * 0.1)
+    add('F', 'bulb', circle(lx, ly, lr))
+    add('F', 'nDots', poly(ccw(circlePts(lx, ly, lr * 5.5, 12))))
+    add('F', 'nFlat', poly(ccw(circlePts(lx, ly, lr * 2.8, 10))))
     const pool = (R) => {
       const pts = []
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * TAU
         pts.push(
           layout.project(
-            xi - side * (0.9 + Math.cos(a) * R),
+            xi - side * (pl.lawn + 0.5 + Math.cos(a) * R) * lat,
             0,
-            d0 - 0.5 + Math.sin(a) * R * 1.3,
+            ze + Math.sin(a) * R * 1.3,
           ),
         )
       }
       return poly(ccw(pts))
     }
-    add('nDots', pool(1.5))
-    add('nFlat', pool(0.95))
+    add('F', 'nDots', pool(1.5))
+    add('F', 'nFlat', pool(0.95))
+    if (lod >= 2)
+      add(
+        'F',
+        'ink',
+        dash(
+          [lx - lr, ly - lr * 1.2],
+          [lx + lr, ly - lr * 1.2],
+          fine * 1.6,
+          S0 + 56,
+        ) + circle(lx, ly, lr * 0.45),
+      )
+  }
+
+  // ---- the Edwardian's garage under its bay
+  if (st.bay === 'round' && lod >= 1) {
+    const g0 = za - z0 + 0.45
+    const g1 = zb - z0 - 0.45
+    const gh = 2.15
+    const gd = patch(Ffac, g0, g1, 0, gh)
+    const gc = patch(Ffac, g0 - 0.14, g1 + 0.14, 0, gh + 0.14, 0.02)
+    add('F', Ffac.trim, poly(gc))
+    add('F', 'deep', poly(gd))
+    // the bay overhead throws a band of shadow across its head
+    add('F', 'ink', poly(patch(Ffac, g0, g1, gh - 0.3, gh)))
+    if (lod >= 2) {
+      let pn = ''
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < 2; j++) {
+          const a = g0 + 0.12 + ((g1 - g0 - 0.24) * i) / 4
+          const b = a + (g1 - g0 - 0.24) / 4 - 0.1
+          const y0 = 0.2 + j * 0.78
+          pn += (lod >= 3 ? dashes : (p, q) => ring(p, q.w))(
+            patch(Ffac, a, b, y0, y0 + 0.62),
+            { w: fine, seed: S0 + 30 + i * 2 + j },
+          )
+        }
+      add('F', 'ink', pn + thin(gc, { w: fine * 1.4, seed: S0 + 29 }))
+    }
+  }
+
+  // the facade's outline: the ground line and the party wall at the far end
+  add(
+    'F',
+    'ink',
+    dash(Ffac.at(0, 0), Ffac.at(D, 0), sw * 0.9, S0 + 131) +
+      dash(Ffac.at(D, 0), Ffac.at(D, facTop), fine * 1.4, S0 + 132),
+  )
+
+  // ============================================================ the stoop
+  // Straight out from the door to the sidewalk between solid cheek walls with
+  // a cap rail and a newel post at the bottom.
+  if (lod >= 1) {
+    const s = pl.stoop
+    const a0 = s.z0
+    const a1 = s.z1
+    const ny = RAIL + s.rise + 0.4
+    const prof = (z) =>
+      [
+        [0, 0],
+        [s.foot + 0.05, 0],
+        [s.foot + 0.05, ny],
+        [s.foot - 0.24, ny],
+        [s.foot - 0.24, RAIL + s.rise],
+        [LANDING, B + RAIL],
+        [0, B + RAIL],
+      ].map(([d, y]) => S(z, d, y))
+    const capOf = (zA, zB) => {
+      const line = [
+        [0, B + RAIL],
+        [LANDING, B + RAIL],
+        [s.foot - 0.24, RAIL + s.rise],
+      ]
+      return poly([
+        ...line.map(([d, y]) => S(zA, d, y)),
+        ...line
+          .slice()
+          .reverse()
+          .map(([d, y]) => S(zB, d, y + 0.08)),
+      ])
+    }
+    const near = prof(a0 - CHEEK)
+    if (lod >= 2) {
+      add('X', 'cheekIn', poly(prof(a1)))
+      add('X', 'cap', capOf(a1, a1 + CHEEK))
+      // treads and risers, top down
+      let tr = ''
+      let ri = ''
+      let ink = ''
+      for (let i = 0; i < s.n; i++) {
+        const y = B - i * s.rise
+        const d0 = i === 0 ? -DR : LANDING + (i - 1) * s.run
+        const d1 = LANDING + i * s.run
+        tr += poly([S(a0, d0, y), S(a1, d0, y), S(a1, d1, y), S(a0, d1, y)])
+        const rq = [
+          S(a0, d1, y),
+          S(a1, d1, y),
+          S(a1, d1, y - s.rise),
+          S(a0, d1, y - s.rise),
+        ]
+        ri += poly(rq)
+        if (lod >= 3 || i % 2 === 0)
+          ink += dash(rq[0], rq[1], fine * 1.2, S0 + 200 + i)
+      }
+      add('X', 'tread', tr)
+      add('X', 'riser', ri)
+      add('X', 'ink', ink)
+    } else {
+      add(
+        'X',
+        'riser',
+        poly([S(a0, 0, B), S(a1, 0, B), S(a1, s.foot, 0), S(a0, s.foot, 0)]),
+      )
+    }
+    add('X', 'cheek', poly(near))
+    add('X', 'cap', capOf(a0 - CHEEK, a0))
+    // the newels' fronts and caps
+    const newel = (zA, zB) => {
+      const f = [
+        S(zA, s.foot + 0.05, 0),
+        S(zB, s.foot + 0.05, 0),
+        S(zB, s.foot + 0.05, ny),
+        S(zA, s.foot + 0.05, ny),
+      ]
+      const cp = [
+        S(zA - 0.05, s.foot + 0.1, ny),
+        S(zB + 0.05, s.foot + 0.1, ny),
+        S(zB + 0.05, s.foot + 0.1, ny + 0.14),
+        S(zA - 0.05, s.foot + 0.1, ny + 0.14),
+      ]
+      add('X', 'cap', poly(f) + poly(cp))
+      if (lod >= 2)
+        add(
+          'X',
+          'ink',
+          thin(f, { w: fine * 1.2, seed: S0 + 210 + zA }) +
+            thin(cp, { w: fine, seed: S0 + 211 }),
+        )
+    }
+    newel(a1, a1 + CHEEK)
+    newel(a0 - CHEEK, a0)
     add(
-      'frontInk',
-      brush(
-        densify(
+      'X',
+      'ink',
+      heavy(near, { w: sw * 0.75, seed: S0 + 212, over: sw * 0.5 * ovK }),
+    )
+    if (lod >= 3) {
+      // a recessed panel on the near cheek
+      const pp = [
+        [0.3, 0.25],
+        [s.foot - 0.45, 0.25],
+        [s.foot - 0.45, RAIL * 0.6],
+        [LANDING + 0.1, B + RAIL * 0.5],
+        [0.3, B + RAIL * 0.5],
+      ].map(([d, y]) => S(a0 - CHEEK, d, y))
+      add('X', 'ink', dashes(pp, { w: fine, seed: S0 + 214 }))
+    }
+  }
+
+  // ---- the portico over the door (columns), a QA's porch (turned posts and
+  // spindles) or a Stick's hood on brackets
+  if (lod >= 1) {
+    const zA = ze - 0.95
+    const zB = ze + 0.95
+    const yb = B + 2.95
+    const yt = yb + 0.45
+    const dp = LANDING + 0.12
+    const posts = st.bay !== 'square'
+    if (posts) {
+      for (const zc of [zA + 0.14, zB - 0.14]) {
+        const dc = dp - 0.16
+        const cw = qa ? 0.09 : 0.12
+        const col = [
+          S(zc, dc - cw, B),
+          S(zc, dc + cw, B),
+          S(zc, dc + cw, yb),
+          S(zc, dc - cw, yb),
+        ]
+        add('X', 'col', poly(col))
+        // the side away from the sun
+        const sd = lit ? -1 : 1
+        add(
+          'X',
+          'colS',
+          poly([
+            S(zc, dc + sd * cw, B),
+            S(zc, dc + sd * cw * 0.2, B),
+            S(zc, dc + sd * cw * 0.2, yb),
+            S(zc, dc + sd * cw, yb),
+          ]),
+        )
+        if (lod >= 2) {
+          // capital and base
+          const cap = [
+            S(zc, dc - cw - 0.07, yb - 0.2),
+            S(zc, dc + cw + 0.07, yb - 0.2),
+            S(zc, dc + cw + 0.07, yb),
+            S(zc, dc - cw - 0.07, yb),
+          ]
+          const bs = [
+            S(zc, dc - cw - 0.06, B),
+            S(zc, dc + cw + 0.06, B),
+            S(zc, dc + cw + 0.06, B + 0.2),
+            S(zc, dc - cw - 0.06, B + 0.2),
+          ]
+          add('X', 'col', poly(cap) + poly(bs))
+          add(
+            'X',
+            'ink',
+            thin(cap, { w: fine, seed: S0 + 220 + zc }) +
+              thin(bs, { w: fine, seed: S0 + 221 + zc }),
+          )
+          if (qa && lod >= 3) {
+            // turned: a few rings down the post
+            let tn = ''
+            for (const y of [B + 0.55, B + 0.7, B + 1.9, B + 2.05])
+              tn += dash(
+                S(zc, dc - cw - 0.03, y),
+                S(zc, dc + cw + 0.03, y),
+                fine * 1.4,
+                S0 + y * 10,
+              )
+            add('X', 'ink', tn)
+          }
+        }
+        add('X', 'ink', thin(col, { w: fine * 1.3, seed: S0 + 222 + zc }))
+      }
+    }
+    // the entablature / porch beam: its front, its near end and the
+    // underside (spot black, seen from below)
+    const front = [S(zA, dp, yb), S(zB, dp, yb), S(zB, dp, yt), S(zA, dp, yt)]
+    const end = [S(zA, 0, yb), S(zA, dp, yb), S(zA, dp, yt), S(zA, 0, yt)]
+    const under = [S(zA, 0, yb), S(zB, 0, yb), S(zB, dp, yb), S(zA, dp, yb)]
+    add('X', lit ? 'trim' : 'trimS', poly(front))
+    add('X', 'cap', poly(end))
+    add('X', 'ink', poly(under))
+    if (!posts) {
+      // a Stick's hood: a little gable on diagonal brackets
+      const tri = [S(zA, dp, yt), S(zB, dp, yt), S(ze, dp, yt + 0.55)]
+      add('X', lit ? 'trim' : 'trimS', poly(tri))
+      add('X', 'ink', thin(tri, { w: fine * 1.3, seed: S0 + 230 }))
+      let br = ''
+      for (const zc of [zA + 0.12, zB - 0.12])
+        br += brush(
           [
-            [lx - lr, ly - lr * 1.1],
-            [lx + lr, ly - lr * 1.1],
+            S(zc, 0.02, yb - 0.75),
+            S(zc, dp * 0.55, yb - 0.3),
+            S(zc, dp - 0.05, yb),
           ],
-          3,
+          {
+            w: Math.max(1, fine * 2.4),
+            taper: 0.1,
+            head: 0.8,
+            tail: 0.8,
+            seed: S0 + 231 + zc,
+          },
+        )
+      add('X', 'ink', br)
+      if (lod >= 3) {
+        // a sunburst in the hood's gable
+        let sb = ''
+        const [cx, cy] = S(ze, dp, yt + 0.04)
+        for (let i = 1; i < 6; i++) {
+          const a = Math.PI + (i / 6) * Math.PI
+          const R = ppu * 0.42
+          sb += seg(
+            [cx, cy],
+            [cx + Math.cos(a) * R * 0.8, cy + Math.sin(a) * R * 0.6],
+          )
+        }
+        add('X', 'fine', sb)
+      }
+    }
+    if (qa && lod >= 2) {
+      // a spindle frieze under the porch beam
+      let sp = ''
+      for (let z = zA + 0.25; z < zB - 0.2; z += lod >= 3 ? 0.11 : 0.2)
+        sp += seg(S(z, dp, yb), S(z, dp, yb - 0.32))
+      add(
+        'X',
+        'fine',
+        sp + seg(S(zA + 0.2, dp, yb - 0.34), S(zB - 0.2, dp, yb - 0.34)),
+      )
+    }
+    if (lod >= 3 && !qa && posts) {
+      // a crown moulding on the entablature
+      const cr = [
+        S(zA - 0.08, dp + 0.08, yt),
+        S(zB + 0.08, dp + 0.08, yt),
+        S(zB + 0.08, dp + 0.08, yt + 0.13),
+        S(zA - 0.08, dp + 0.08, yt + 0.13),
+      ]
+      add('X', 'cap', poly(cr))
+      add('X', 'ink', thin(cr, { w: fine, seed: S0 + 235 }))
+    }
+    add(
+      'X',
+      'ink',
+      (lod >= 2 ? dashes : (p, q) => ring(p, q.w))(front, {
+        w: fine * 1.5,
+        seed: S0 + 236,
+      }) + thin(end, { w: fine * 1.2, seed: S0 + 237 }),
+    )
+    // its shadow on the facade (sunny side)
+    if (lit && lod >= 2)
+      add(
+        'F',
+        'castHT',
+        poly([
+          S(zA + 0.1, 0, yb),
+          S(zB, 0, yb),
+          S(zB, 0, yb - dp * 0.7),
+          S(zA + 0.1, 0, yb - dp * 0.7),
+        ]),
+      )
+  }
+
+  // ============================================================ the bay
+  if (bay && lod >= 0) {
+    const y0b = st.bay === 'round' ? B : 0
+    const yTop = wallH - CROWN
+    const segs = []
+    for (let i = 0; i + 1 < bay.length; i++) {
+      const a = bay[i]
+      const b = bay[i + 1]
+      if (!vis(a, b)) continue
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1])
+      segs.push(
+        face([a, b], 'Bay', (b[0] - a[0]) / l > 0.92 ? 'street' : 'near'),
+      )
+    }
+    // fills, hatching and the corner posts
+    segs.forEach((F, i) => {
+      const pts = patch(F, 0, F.len, y0b, yTop)
+      add('Bay', F.wall, poly(pts))
+      if (F.shade) hatchOn('Bay', pts, 20 + i)
+    })
+    if (st.bay !== 'round') {
+      segs.forEach((F, i) => {
+        if (lod >= 1) {
+          const cpL = patch(F, 0, 0.13, y0b, yTop, 0.02)
+          const cpR = patch(F, F.len - 0.13, F.len, y0b, yTop, 0.02)
+          add('Bay', F.trim, poly(cpL) + poly(cpR))
+          if (lod >= 2)
+            add(
+              'Bay',
+              'ink',
+              thin(cpL, { w: fine, seed: S0 + 150 + i }) +
+                thin(cpR, { w: fine, seed: S0 + 152 + i }),
+            )
+        }
+        bands(F, 0, F.len)
+        if (st.bay === 'round') return
+        // windows (paired on a Stick's wide front), the panels under them
+        const wins =
+          F.role === 'street' && F.len > 2.6
+            ? [
+                [F.len / 2 - 1.15, F.len / 2 - 0.15],
+                [F.len / 2 + 0.15, F.len / 2 + 1.15],
+              ]
+            : [
+                [
+                  F.len / 2 - Math.min(0.55, F.len / 2 - 0.28),
+                  F.len / 2 + Math.min(0.55, F.len / 2 - 0.28),
+                ],
+              ]
+        floors.forEach(([y0, y1], fi) => {
+          wins.forEach(([s0, s1], wj) => {
+            if (lod >= 2) {
+              const pn = patch(
+                F,
+                s0 + 0.05,
+                s1 - 0.05,
+                (fi ? f2 : B) + 0.14,
+                y0 - 0.3,
+              )
+              add('Bay', F.panel, poly(pn))
+              add(
+                'Bay',
+                'ink',
+                thin(pn, { w: fine, seed: S0 + 160 + fi * 3 + wj }),
+              )
+            }
+            win(F, s0, s1, y0, y1, {
+              head: heads[fi],
+              dress: F.role === 'street' ? dressAt(fi * 2 + wj) : null,
+            })
+          })
+        })
+        // a little basement window under the front
+        if (F.role === 'street' && lod >= 2 && B > 1.2) {
+          const m = F.len / 2
+          win(F, m - 0.4, m + 0.4, 0.35, B - 0.42, { head: 'flat' })
+        }
+      })
+    } else {
+      // the round bay: three windows round the curve, over a moulded base
+      const vp = []
+      segs.forEach((F, i) => {
+        if (i === 0) vp.push(F.pts[0])
+        vp.push(F.pts[1])
+      })
+      if (vp.length >= 2) {
+        const Fc = face(vp, 'Bay', 'street')
+        Fc.trim = lit ? 'trim' : 'trimS'
+        bands(Fc, 0, Fc.len)
+        const L3 = Fc.len
+        const nW = L3 > 3 ? 3 : 2
+        const gapW = 0.32
+        const ww = (L3 - gapW * (nW + 1)) / nW
+        floors.forEach(([y0, y1], fi) => {
+          for (let j = 0; j < nW; j++) {
+            const s0 = gapW + j * (ww + gapW)
+            win(Fc, s0, s0 + ww, y0, y1, {
+              head: heads[fi],
+              dress: dressAt(fi * 3 + j),
+            })
+          }
+        })
+        // corbels under the bay
+        if (lod >= 2) {
+          let cb = ''
+          for (let j = 0; j <= nW; j++) {
+            const s0 = j * (ww + gapW) + gapW / 2
+            cb += poly([
+              Fc.at(s0 - 0.08, B, 0),
+              Fc.at(s0 + 0.08, B, 0),
+              Fc.at(s0 + 0.04, B - 0.35, -0.6),
+              Fc.at(s0 - 0.04, B - 0.35, -0.6),
+            ])
+          }
+          add('Bay', 'ink', cb)
+        }
+      }
+    }
+    // the bay's outline (a curved one as a single even line)
+    if (st.bay === 'round') {
+      if (segs.length) {
+        const run = [segs[0].pts[0], ...segs.map((F) => F.pts[1])]
+        add(
+          'Bay',
+          'ink',
+          ring(patch(face(run, 'Bay', 'street'), 0, 1e3, y0b, yTop), sw * 0.8),
+        )
+      }
+    } else
+      segs.forEach((F, i) =>
+        add(
+          'Bay',
+          'ink',
+          heavy(patch(F, 0, F.len, y0b, yTop), {
+            w: sw * 0.85,
+            seed: S0 + 170 + i,
+            over: sw * 0.6 * ovK,
+          }),
         ),
-        { w: fine * 1.4, taper: 0.1, head: 1, tail: 1 },
-      ) + circle(lx, ly, lr * 0.45),
+      )
+  }
+
+  // ============================================================ the turret
+  // A round corner tower: its body stands out of the facade up to the eave,
+  // then rises clear of the roof as a drum of fish scales under its
+  // witch's-hat cap.
+  if (pl.turret) {
+    const t = pl.turret
+    const N = 36
+    // the circle in plan, clockwise (so its outward normal is on the left)
+    const circ = []
+    for (let i = 0; i <= N; i++) {
+      const ph = Math.PI - (TAU * i) / N
+      circ.push([t.zc + t.r * Math.cos(ph), t.dc + t.r * Math.sin(ph)])
+    }
+    // the run of a polyline whose walls face the camera
+    const runOf = (pts, closed) => {
+      const n = pts.length - 1
+      const ok = []
+      for (let i = 0; i < n; i++) ok.push(vis(pts[i], pts[i + 1]))
+      const i0 = closed
+        ? ok.findIndex((v, i) => v && !ok[(i + n - 1) % n])
+        : ok.indexOf(true)
+      if (i0 < 0) return []
+      const run = [pts[i0]]
+      for (let j = 0; j < n; j++) {
+        const i = (i0 + j) % n
+        if (!ok[i]) break
+        run.push(pts[i + 1])
+        if (!closed && i + 1 >= n) break
+      }
+      return run
+    }
+    // the body: the part of the circle out in front of the facade
+    const phi0 = Math.asin(clamp(-t.dc / t.r, -1, 1))
+    const arc = []
+    for (let i = 0; i <= 26; i++) {
+      const ph = Math.PI - phi0 - ((Math.PI - 2 * phi0) * i) / 26
+      arc.push([t.zc + t.r * Math.cos(ph), t.dc + t.r * Math.sin(ph)])
+    }
+    const bodyRun = runOf(arc, false)
+    const drumRun = runOf(circ, true)
+    // where a run turns from the camera to the street (lit on the left, in
+    // shadow on the right; the camera-facing part takes grazing light)
+    const splitOf = (F) => {
+      let s = 0
+      for (let i = 0; i + 1 < F.pts.length; i++) {
+        const a = F.pts[i]
+        const b = F.pts[i + 1]
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+        if ((b[0] - a[0]) / l > 0.7) return s
+        s += l
+      }
+      return F.len
+    }
+    const yt = t.top
+    const R2 = t.r + CAP_OV
+    const base = []
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * TAU
+      base.push(S(t.zc + R2 * Math.cos(a), t.dc + R2 * Math.sin(a), yt))
+    }
+    const apexP = S(t.zc, t.dc, t.apex)
+    const capH = hull([apexP, ...base])
+    // the cap, and the underside of its eave (the drum hides all but a
+    // crescent of it)
+    add('Bay', 'roof', poly(capH))
+    add('Bay', 'soffit', poly(base))
+    const shell = (F, y0, y1, k) => {
+      const sp = splitOf(F)
+      const A = sp > 0 ? patch(F, 0, sp, y0, y1) : null
+      const Bp = sp < F.len ? patch(F, sp, F.len, y0, y1) : null
+      if (A) add('Bay', lit ? 'tBodyS' : 'tBody', poly(A))
+      if (Bp) {
+        add('Bay', lit ? 'tBody' : 'tBodyS', poly(Bp))
+        if (!lit) hatchOn('Bay', Bp, k)
+      }
+      if (lod >= 2 && sp > 0.1 && sp < F.len - 0.1)
+        add(
+          'Bay',
+          'ink',
+          dash(F.at(sp, y0 + 0.1), F.at(sp, y1 - 0.1), fine * 0.8, S0 + k),
+        )
+    }
+    const Ft = bodyRun.length >= 2 ? face(bodyRun, 'Bay', 'street') : null
+    const Fd = drumRun.length >= 2 ? face(drumRun, 'Bay', 'street') : null
+    const tTrim = lit ? 'trim' : 'trimS'
+    if (Ft) {
+      shell(Ft, 0, wallH, 30)
+      const Lt = Ft.len
+      if (lod >= 1) {
+        add('Bay', Ft.panel, poly(patch(Ft, 0, Lt, wallH - st.cH, wallH)))
+        add(
+          'Bay',
+          tTrim,
+          poly(patch(Ft, 0, Lt, B - 0.1, B + 0.06, 0.05)) +
+            poly(patch(Ft, 0, Lt, f2 - 0.12, f2 + 0.05, 0.05)),
+        )
+      }
+      // windows: two a floor round the curve
+      floors.forEach(([y0, y1], fi) => {
+        for (const m of [0.3, 0.72])
+          win(Ft, Lt * m - 0.3, Lt * m + 0.3, y0, y1, {
+            head: 'flat',
+            dress: dressAt(fi + 2),
+          })
+      })
+      add('Bay', 'ink', ring(patch(Ft, 0, Lt, 0, wallH), sw * 0.8))
+    }
+    if (Fd) {
+      shell(Fd, wallH, yt, 33)
+      const Ld = Fd.len
+      if (lod >= 1)
+        add(
+          'Bay',
+          tTrim,
+          poly(patch(Fd, 0, Ld, wallH - 0.06, wallH + 0.12, 0.06)) +
+            poly(patch(Fd, 0, Ld, yt - 0.22, yt, 0.04)),
+        )
+      if (lod >= 2) {
+        // fish-scale shingles on the drum (plain courses further off)
+        let fs = ''
+        const rowH = lod >= 3 ? 0.17 : 0.3
+        for (let y = wallH + 0.3, row = 0; y < yt - 0.26; y += rowH, row++) {
+          if (lod < 3) {
+            const line = []
+            for (let s = 0.05; s < Ld; s += 0.3) line.push(Fd.at(s, y))
+            fs += poly(line, false)
+            continue
+          }
+          for (let s = (row % 2) * 0.11; s < Ld - 0.12; s += 0.22) {
+            const a = Fd.at(s, y)
+            const m = Fd.at(s + 0.11, y - 0.2)
+            const b = Fd.at(s + 0.22, y)
+            fs += `M${n1(a[0])},${n1(a[1])}Q${n1(m[0])},${n1(m[1])} ${n1(
+              b[0],
+            )},${n1(b[1])}`
+          }
+        }
+        add('Bay', 'fine', fs)
+      }
+      add('Bay', 'ink', ring(patch(Fd, 0, Ld, wallH, yt), sw * 0.75))
+    }
+    if (lod >= 2) {
+      // courses on the cap: the near half of a few rings round the cone
+      const dCam = Math.abs(xi) / lat
+      const phc = Math.atan2(dCam - t.dc, -t.zc)
+      let cs = ''
+      for (const k of lod >= 3 ? [0.16, 0.33, 0.5, 0.67] : [0.25, 0.55]) {
+        const rr = R2 * (1 - k)
+        const yy = yt + (t.apex - yt) * k
+        const pts = []
+        for (let i = 0; i <= 14; i++) {
+          const ph = phc - 1.35 + (2.7 * i) / 14
+          pts.push(S(t.zc + rr * Math.cos(ph), t.dc + rr * Math.sin(ph), yy))
+        }
+        cs += poly(pts, false)
+      }
+      add('Bay', 'fine', cs)
+    }
+    // the cap's ink, and its finial
+    const [fx, fy] = apexP
+    const fl = layout.pxPerUnit(t.zc) * 0.8
+    add(
+      'Bay',
+      'ink',
+      ring(capH, sw * 0.85) +
+        brush(
+          [
+            [fx, fy + 2],
+            [fx, fy - fl],
+          ],
+          {
+            w: Math.max(1, sw * 0.55),
+            taper: 0.3,
+            head: 0.9,
+            tail: 0.1,
+            seed: S0 + 180,
+          },
+        ) +
+        circle(fx, fy - fl * 0.45, Math.max(1, fl * 0.12)),
     )
   }
 
-  // ======================================================== render
-  const k = (key, props) =>
-    B[key] ? <path key={key} d={B[key]} {...props} /> : null
-  const inkP = { fill: INK }
-  const strokeP = (stroke, width, opacity) => ({
-    fill: 'none',
-    stroke,
-    strokeWidth: n1(width * 10) / 10,
-    opacity,
-    strokeLinecap: 'round',
-  })
+  // ============================================================ the cornice
+  if (!qa) {
+    const wl = pl.wallLine
+    const cl = pl.crownLine
+    const yc = wallH - CROWN
+    // the frieze on every wall face under the crown
+    const wf = []
+    for (let i = 0; i + 1 < wl.length; i++) {
+      if (!vis(wl[i], wl[i + 1])) continue
+      const l = Math.hypot(wl[i + 1][0] - wl[i][0], wl[i + 1][1] - wl[i][1])
+      const dz = (wl[i + 1][0] - wl[i][0]) / l
+      wf.push(
+        face(
+          [wl[i], wl[i + 1]],
+          'C',
+          i === 0 ? 'side' : dz > 0.92 ? 'street' : 'near',
+        ),
+      )
+    }
+    wf.forEach((F) => {
+      add('C', 'frieze', poly(patch(F, 0, F.len, top, yc)))
+      if (lit && F.role !== 'side')
+        add('C', 'castHT', poly(patch(F, 0, F.len, yc - st.cp * 0.7, yc)))
+    })
+    // the soffit under the crown
+    add(
+      'C',
+      'soffit',
+      poly([
+        ...cl.map(([z, d]) => S(z, d, yc)),
+        ...wl
+          .slice()
+          .reverse()
+          .map(([z, d]) => S(z, d, yc)),
+      ]),
+    )
+    // brackets: pairs of scrolls (Italianate), plain sticks (Stick) or a
+    // dentil course (Edwardian), all seen side-on along the frieze
+    if (lod >= 1) {
+      const bh = st.cH - CROWN - 0.06
+      const bo = st.cp * 0.92
+      const prof =
+        st.bay === 'square'
+          ? [
+              [0, 0],
+              [bo, 0],
+              [bo, -0.16],
+              [0.18, -bh * 0.75],
+              [0.05, -bh],
+              [0, -bh],
+            ]
+          : [
+              [0, 0],
+              [bo, 0],
+              [bo, -0.12],
+              [bo * 0.86, -0.2],
+              [bo * 0.6, -bh * 0.36],
+              [bo * 0.42, -bh * 0.6],
+              [bo * 0.4, -bh * 0.78],
+              [bo * 0.46, -bh * 0.88],
+              [bo * 0.36, -bh],
+              [bo * 0.12, -bh],
+              [0, -bh * 0.92],
+            ]
+      const bracket = (F, s, k) => {
+        if (lod < 2) {
+          add('C', 'ink', poly(patch(F, s - 0.05, s + 0.05, yc - bh, yc, 0.1)))
+          return
+        }
+        const pts = prof.map(([o, y]) => F.at(s, yc + y, o))
+        add('C', 'brk', poly(pts))
+        // the scroll's underside takes the heavier line
+        add('C', 'ink', ring(pts, fine * (lod >= 3 ? 1.4 : 1.1)))
+        if (lod >= 3 && st.bay !== 'square') {
+          const [cx, cy] = F.at(s, yc - bh * 0.86, bo * 0.24)
+          add('C', 'ink', circle(cx, cy, Math.max(0.7, ppu * 0.04)))
+        }
+      }
+      if (st.bay === 'round') {
+        // dentils under the crown
+        let dt = ''
+        wf.forEach((F) => {
+          if (F.role === 'side' && !hero) return
+          for (let s = 0.12; s < F.len - 0.08; s += lod >= 3 ? 0.24 : 0.36)
+            dt += poly(patch(F, s, s + 0.11, yc - 0.17, yc - 0.01, 0.06))
+        })
+        add('C', 'deep', dt)
+      } else {
+        let k = 0
+        wf.forEach((F) => {
+          if (F.role === 'side') {
+            if (hero) {
+              bracket(F, F.len * 0.3, k++)
+              if (st.bay === 'canted') bracket(F, F.len * 0.3 + 0.26, k++)
+            }
+            return
+          }
+          const pair = st.bay === 'canted' ? 0.26 : 0
+          if (F.len < 2.2) {
+            bracket(F, 0.14, k++)
+            bracket(F, F.len - 0.14, k++)
+            return
+          }
+          const n = Math.max(1, Math.round((F.len - 0.4) / 1.55))
+          for (let i = 0; i <= n; i++) {
+            const s = 0.2 + ((F.len - 0.4 - pair) * i) / n
+            bracket(F, s, k++)
+            if (pair) bracket(F, s + pair, k++)
+          }
+        })
+      }
+    }
+    // the crown: every face of it that we can see
+    for (let i = 0; i + 1 < cl.length; i++) {
+      if (!vis(cl[i], cl[i + 1])) continue
+      const q = [
+        S(cl[i][0], cl[i][1], yc),
+        S(cl[i + 1][0], cl[i + 1][1], yc),
+        S(cl[i + 1][0], cl[i + 1][1], wallH),
+        S(cl[i][0], cl[i][1], wallH),
+      ]
+      const l = Math.hypot(cl[i + 1][0] - cl[i][0], cl[i + 1][1] - cl[i][1])
+      const street = (cl[i + 1][0] - cl[i][0]) / l > 0.92
+      add('C', i === 0 || lit || !street ? 'trim' : 'trimS', poly(q))
+      add(
+        'C',
+        'ink',
+        dashes(q, {
+          w: sw * 0.8,
+          seed: S0 + 320 + i,
+          light: LIGHT,
+          min: 0.45,
+          over: sw * 0.4 * ovK,
+        }),
+      )
+      if (lod >= 2) {
+        // a moulding line along it
+        add(
+          'C',
+          'ink',
+          dash(
+            S(cl[i][0], cl[i][1], yc + 0.14),
+            S(cl[i + 1][0], cl[i + 1][1], yc + 0.14),
+            fine,
+            S0 + 330 + i,
+          ),
+        )
+      }
+    }
+    // a Stick's false gable over the bay, with a sunburst
+    if (pl.fgable) {
+      const fa = cl[3]
+      const fb = cl[4]
+      const zm = (fa[0] + fb[0]) / 2
+      const tri = [
+        S(fa[0] - 0.05, fa[1], wallH),
+        S(fb[0] + 0.05, fb[1], wallH),
+        S(zm, fa[1], pl.fgable.apex),
+      ]
+      add('C', 'gable', poly(tri))
+      const rk = 0.22
+      const rakes = [
+        S(fa[0] - 0.12, fa[1] + 0.04, wallH),
+        S(zm, fa[1] + 0.04, pl.fgable.apex + rk),
+        S(fb[0] + 0.12, fb[1] + 0.04, wallH),
+        S(fb[0] - 0.2, fb[1] + 0.04, wallH),
+        S(zm, fa[1] + 0.04, pl.fgable.apex - 0.04),
+        S(fa[0] + 0.2, fa[1] + 0.04, wallH),
+      ]
+      add('C', lit ? 'trim' : 'trimS', poly(rakes))
+      add('C', 'ink', heavy(rakes, { w: sw * 0.7, seed: S0 + 340, over: 0 }))
+      if (lod >= 2) {
+        // the sunburst: a half wheel of rays
+        const [cx, cy] = S(zm, fa[1], wallH + 0.05)
+        const [ex] = S(zm + 0.75, fa[1], wallH + 0.05)
+        const R = Math.abs(ex - cx) || 1
+        const Rv = ppu * 0.75
+        let sb = ''
+        const nR = lod >= 3 ? 9 : 5
+        for (let i = 1; i < nR; i++) {
+          const a = Math.PI + (i / nR) * Math.PI
+          sb += seg([cx, cy], [cx + Math.cos(a) * R, cy + Math.sin(a) * Rv])
+        }
+        add('C', 'fine', sb)
+        add('C', 'panel', circle(cx, cy, Math.max(1, ppu * 0.1)))
+      }
+    }
+  }
+
+  // ============================================================ the QA's gable
+  if (qa) {
+    const { zm, apex, k } = pl.gable
+    const ye = wallH - k * OVZ
+    // the eave band under the gable, with spindles
+    const band = patch(Ffac, 0, D, top, wallH)
+    add('C', 'frieze', poly(band))
+    if (lod >= 2) {
+      let sp = ''
+      for (let s = 0.15; s < D - 0.1; s += lod >= 3 ? 0.13 : 0.26)
+        sp += seg(Ffac.at(s, top + 0.1), Ffac.at(s, wallH - 0.12))
+      add('C', 'fine', sp)
+    }
+    add(
+      'C',
+      Ffac.trim,
+      poly(patch(Ffac, 0, D, wallH - 0.1, wallH + 0.04, 0.12)),
+    )
+    // the gable face
+    const gTri = [S(z0, 0, wallH), S(zm, 0, apex - 0.25), S(z1, 0, wallH)]
+    add('C', 'gable', poly(gTri))
+    // the far rake's underside, then both rake boards
+    add(
+      'C',
+      'soffit',
+      poly([
+        S(zm, 0, apex - 0.3),
+        S(z1 + OVZ, 0, ye - 0.3),
+        S(z1 + OVZ, OVR, ye - 0.3),
+        S(zm, OVR, apex - 0.3),
+      ]),
+    )
+    const rake = (za2, zb2) => [
+      S(za2, OVR, za2 < zm ? ye : apex),
+      S(zb2, OVR, zb2 > zm ? ye : apex),
+      S(zb2, OVR, (zb2 > zm ? ye : apex) - 0.32),
+      S(za2, OVR, (za2 < zm ? ye : apex) - 0.32),
+    ]
+    const rk1 = rake(z0 - OVZ, zm)
+    const rk2 = rake(zm, z1 + OVZ)
+    add('C', Ffac.trim, poly(rk1) + poly(rk2))
+    // fish-scale shingles, row on row
+    if (lod >= 2) {
+      let fs = ''
+      const rowH = lod >= 3 ? 0.3 : 0.5
+      for (let y = wallH + 0.2, row = 0; y < apex - 0.5; y += rowH, row++) {
+        const half = (apex - 0.25 - y) / k
+        const za2 = zm - half + 0.08
+        const zb2 = zm + half - 0.08
+        if (lod < 3) {
+          fs += seg(S(za2, 0, y), S(zb2, 0, y))
+          continue
+        }
+        for (let z = za2 + (row % 2) * 0.15; z < zb2 - 0.3; z += 0.3) {
+          const a = S(z, 0, y)
+          const m = S(z + 0.15, 0, y - 0.26)
+          const b = S(z + 0.3, 0, y)
+          fs += `M${n1(a[0])},${n1(a[1])}Q${n1(m[0])},${n1(m[1])} ${n1(
+            b[0],
+          )},${n1(b[1])}`
+        }
+      }
+      add('C', 'fine', fs)
+    }
+    // an attic window: a pair of arched lights
+    if (lod >= 1) {
+      const m = zm - z0
+      const y0 = wallH + 0.45
+      const y1 = Math.min(apex - 1.0, y0 + 1.05)
+      if (y1 - y0 > 0.5) {
+        const Fg = { ...Ffac, layer: 'C' }
+        win(Fg, m - 0.5, m - 0.06, y0, y1, { head: 'arch' })
+        win(Fg, m + 0.06, m + 0.5, y0, y1, { head: 'arch' })
+      }
+    }
+    add(
+      'C',
+      'ink',
+      heavy(rk1, { w: sw * 0.85, seed: S0 + 350, over: sw * 0.5 * ovK }) +
+        heavy(rk2, { w: sw * 0.85, seed: S0 + 351, over: sw * 0.5 * ovK }) +
+        dash(S(z0, 0, wallH), S(z1, 0, wallH), fine * 1.2, S0 + 352),
+    )
+    // a finial on the peak
+    const [px, py] = S(zm, OVR, apex)
+    const fl = layout.pxPerUnit(zm) * 0.55
+    add(
+      'C',
+      'ink',
+      brush(
+        [
+          [px, py],
+          [px, py - fl],
+        ],
+        {
+          w: Math.max(1, sw * 0.5),
+          taper: 0.3,
+          head: 0.9,
+          tail: 0.1,
+          seed: S0 + 353,
+        },
+      ),
+    )
+  }
+
+  // ---- the insulator the service drop (Props) is tied off to
+  if (house.id === DROP_HOUSE && lod >= 2) {
+    const [kx, ky] = layout.project(xi + 0.1, wallH - 0.3, z0 + 0.05)
+    const kr = Math.max(1, ppu * 0.07)
+    const L = layers[layers.length - 1]
+    // a dark glass knob on a little iron bracket
+    add(
+      L,
+      'ink',
+      circle(kx, ky, kr) +
+        dash([kx, ky + kr], [kx + side * kr * 0.4, ky + kr * 3], fine * 1.6, 7),
+    )
+  }
+
+  // ============================================================ render
   const glassC = c(GLASS_SH)
   const glareC = c(GLASS)
-  const wood = porch
-  const numPos = G(half, numY).map(n1)
+  const FILL = {
+    wBase: { fill: c(sch.wall) },
+    wLit: { fill: c(litOf(sch.wall, 0.1)) },
+    wMid: { fill: c(shadowOf(sch.wall, 0.25)) },
+    wShade: { fill: c(shadowOf(sch.wall, 0.45)) },
+    quoin: { fill: c(mix(sch.wall, sch.trim, 0.6)) },
+    roof: { fill: c(mix(sch.roof, '#f5d9a0', 0.12)) },
+    gable: { fill: c(lit ? sch.accent : shadowOf(sch.accent, 0.42)) },
+    frieze: { fill: c(lit ? sch.accent : shadowOf(sch.accent, 0.42)) },
+    soffit: { fill: INK },
+    tBody: { fill: c(lit ? litOf(sch.wall, 0.1) : sch.wall) },
+    tBodyS: { fill: c(lit ? sch.wall : shadowOf(sch.wall, 0.45)) },
+    hatch: {
+      fill: 'none',
+      stroke: INK,
+      strokeWidth: n1(fine * 0.9 * 10) / 10,
+      opacity: 0.5,
+      strokeLinecap: 'round',
+    },
+    siding: {
+      fill: 'none',
+      stroke: c(shadowOf(sch.wall, 0.5)),
+      strokeWidth: n1(fine * 0.9 * 10) / 10,
+      opacity: 0.8,
+      strokeLinecap: 'round',
+    },
+    flake: { fill: c(mix('#efe3c6', sch.wall, 0.22)) },
+    panel: { fill: c(sch.accent) },
+    panelS: { fill: c(shadowOf(sch.accent, 0.42)) },
+    deep: { fill: c(lit ? sch.deep : shadowOf(sch.deep, 0.3)) },
+    nDots: { className: 'nt', fill: `url(#${NIGHT_HT.glow})`, opacity: 0.7 },
+    nFlat: {
+      className: 'nt hs-spill',
+      opacity: 0.2,
+      style: { fill: NIGHT_SPILL },
+    },
+    trim: { fill: c(sch.trim) },
+    trimS: { fill: c(shadowOf(sch.trim, 0.4)) },
+    brk: { fill: c(lit ? sch.trim : shadowOf(sch.trim, 0.15)) },
+    glass: { className: 'hs-glass', fill: glassC },
+    glassW: { className: 'hs-glass hs-warm', fill: glassC },
+    glassTv: { className: 'hs-glass hs-tv', fill: glassC },
+    glare: { className: 'hs-glare', fill: glareC, opacity: 0.8 },
+    glareW: { className: 'hs-glare hs-glow', fill: glareC, opacity: 0.8 },
+    castHT: { fill: `url(#${HT.ink})`, opacity: 0.85 },
+    acc: { fill: c(sch.accent) },
+    accS: { fill: c(shadowOf(sch.accent, 0.42)) },
+    curtain: { fill: c(RUST) },
+    blind: { fill: c(BLIND) },
+    plant: { fill: c(PLANT) },
+    door: { fill: c(lit ? sch.door : shadowOf(sch.door, 0.3)) },
+    cheekIn: { fill: c(shadowOf(sch.wall, 0.32)) },
+    tread: { fill: c(STEP) },
+    riser: { fill: c(lit ? sch.trim : shadowOf(sch.trim, 0.4)) },
+    cheek: { fill: c(sch.wall) },
+    cap: { fill: c(sch.trim) },
+    col: { fill: c(sch.trim) },
+    colS: { fill: c(shadowOf(sch.trim, 0.35)) },
+    pipe: { fill: c(mix(SLATE, CREAM, 0.35)) },
+    ivy: { fill: c(LEAF) },
+    ivyS: { fill: c(LEAF_SHADE) },
+    ink: { fill: INK },
+    fine: {
+      fill: 'none',
+      stroke: INK,
+      strokeWidth: n1(fine * 0.85 * 10) / 10,
+      opacity: 0.7,
+      strokeLinecap: 'round',
+    },
+    bulb: { className: 'hs-bulb', fill: '#f3d98a' },
+  }
+
+  const out = []
+  const used = lod >= 2 ? layers : ['F']
+  for (const L of used)
+    for (const k of ORDER) {
+      const d = Bt[L + '|' + k]
+      if (d) out.push(<path key={L + k} d={d} {...FILL[k]} />)
+    }
+
+  // the house number gilded on the transom, in perspective on the door plane
+  let tNum = null
+  if (transom && lod >= 2) {
+    const ppuD = layout.pxPerUnit(ze)
+    const fs = ppuD * 0.3
+    if (fs >= 6.5) {
+      const dir = lit ? 1 : -1
+      const yb = yD + 0.13
+      const [X, Y] = Fdoor.at(dzO, yb)
+      const [X2, Y2] = Fdoor.at(dzO + dir * 0.1, yb)
+      const a = (X2 - X) / 0.1 / ppuD
+      const b = (Y2 - Y) / 0.1 / ppuD
+      tNum = (
+        <text
+          x={0}
+          y={0}
+          fontSize={n1(fs)}
+          textAnchor="middle"
+          fill={GOLD_LEAF}
+          fontFamily="Overpass, 'Arial Black', sans-serif"
+          fontWeight={800}
+          transform={`matrix(${n1(a * 100) / 100} ${n1(b * 100) / 100} 0 1 ${n1(
+            X,
+          )} ${n1(Y)})`}
+        >
+          {house.number}
+        </text>
+      )
+    }
+  }
+
   return (
     <>
-      {k('chimS', { fill: c(BRICK_SH) })}
-      {k('chim', { fill: c(BRICK) })}
-      {k('chimCap', { fill: c(SLATE_SH) })}
-      {k('chimInk', inkP)}
-      {k('wallS', { fill: wallS })}
-      {k('wallG', { fill: wallG })}
-      {k('plinth', { fill: c(shadowOf(sch.wall, 0.55)), opacity: 0.55 })}
-      {k('flake', {
-        fill: c(
-          sch.wall === CREAM
-            ? mix(CREAM, WOOD, 0.45)
-            : mix('#efe3c6', sch.wall, 0.22),
-        ),
-      })}
-      {k('siding', strokeP(c(shadowOf(sch.wall, 0.5)), fine * 0.9, 0.8))}
-      {k('eaveShadow', { fill: c(shadowOf(sch.wall, 0.42)) })}
-      {k('hatch', strokeP(INK, fine * 0.9, 0.55))}
-      {k('bayS', { fill: wallS })}
-      {k('bayF', { fill: wallG })}
-      {k('shut', { fill: c(shadowOf(sch.door, 0.12)) })}
-      {k('rust', { fill: '#8a4a2a', opacity: 0.7 })}
-      {k('nDots', {
-        className: 'nt',
-        fill: `url(#${NIGHT_HT.glow})`,
-        opacity: 0.7,
-      })}
-      {k('nFlat', {
-        className: 'nt hs-spill',
-        opacity: 0.2,
-        style: { fill: NIGHT_SPILL },
-      })}
-      {k('trimS', { fill: trimS })}
-      {k('trimG', { fill: trim })}
-      {k('glass', { className: 'hs-glass', fill: glassC })}
-      {k('glassW', { className: 'hs-glass hs-warm', fill: glassC })}
-      {k('glassTv', { className: 'hs-glass hs-tv', fill: glassC })}
-      {k('glassLit', { className: 'hs-glare', fill: glareC, opacity: 0.8 })}
-      {k('glassLitW', {
-        className: 'hs-glare hs-glow',
-        fill: glareC,
-        opacity: 0.8,
-      })}
-      {k('curtain', { fill: c(RUST) })}
-      {k('blind', { fill: c('#e8dcb8') })}
-      {k('acBox', { fill: c('#c9c3b0') })}
-      {k('recess', inkP)}
-      {k('mull', { fill: trim })}
-      {k('door', { fill: c(lit ? sch.door : shadowOf(sch.door, 0.3)) })}
-      {k('pipe', { fill: c(mix(SLATE, CREAM, 0.35)) })}
-      {k('dish', { fill: c('#e2dccb') })}
-      {k('dishIn', { fill: c('#b3ad9e') })}
-      {k('fineInk', strokeP(INK, fine, 0.85))}
-      {k('ink', inkP)}
-      {k('wallInk', inkP)}
-      {k('box', { fill: c(WOOD) })}
-      {k('plant', { fill: c(LEAF) })}
-      {k('plantS', { fill: c(LEAF_SHADE) })}
-      {k('bloom', { fill: c(SIGNAL) })}
-      {k('roof', { fill: roofC })}
-      {k('shingle', strokeP(INK, fine * 0.9, 0.5))}
-      {k('dormS', { fill: wallG })}
-      {k('dormF', { fill: wallS })}
-      {k('dormG', { className: 'hs-glass', fill: glassC })}
-      {k('dormGW', { className: 'hs-glass hs-warm', fill: glassC })}
-      {k('dormR', { fill: roofC })}
-      {k('soffit', inkP)}
-      {k('barge', { fill: trim })}
-      {k('gutter', { fill: c(mix(SLATE, CREAM, 0.3)) })}
-      {k('roofInk', inkP)}
-      {k('stepEnd', { fill: c(wood ? mix(WOOD_SH, INK, 0.15) : '#8f8778') })}
-      {k('stepTop', { fill: c(wood ? mix(WOOD, '#e9d3a4', 0.45) : '#cfc4a8') })}
-      {k('stepFront', { fill: c(wood ? (lit ? WOOD : WOOD_SH) : '#a99f89') })}
-      {k('canopyEdge', { fill: wood ? trimS : c(canopyC) })}
-      {k('canopy', {
-        fill: wood ? roofC : c(mix(canopyC, '#2c2d3f', 0.25)),
-      })}
-      {k('lamp', { fill: '#f3d98a' })}
-      {k('bulb', { className: 'hs-bulb', fill: '#f3d98a' })}
-      {k('frontInk', inkP)}
-      {showNum && (
+      {out}
+      {tNum}
+      {sideNum && (
         <text
-          x={numPos[0]}
-          y={numPos[1]}
-          fontSize={n1(ppu * numFs)}
+          x={sideNum.x}
+          y={sideNum.y}
+          fontSize={sideNum.fs}
           textAnchor="middle"
           fill={INK}
           fontFamily="Overpass, 'Arial Black', sans-serif"
           fontWeight={800}
-          transform={`rotate(-3 ${numPos[0]} ${numPos[1]})`}
+          transform={`rotate(-3 ${sideNum.x} ${sideNum.y})`}
         >
           {house.number}
         </text>
