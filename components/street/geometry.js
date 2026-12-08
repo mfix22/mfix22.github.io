@@ -94,7 +94,13 @@ export function makeLayout(W = DEFAULT_W, sectionCount = 0, reserved = []) {
   const curb = WORLD.curb * lat
   const sidewalk = WORLD.sidewalk * lat
   const lawn = WORLD.lawn * lat
-  const houseWidth = WORLD.houseWidth * lat
+  // ...and on ultrawides long enough that the nearer right house's outer
+  // corner (z = firstZ + stagger) still lands past the screen edge
+  const houseWidth = Math.max(
+    WORLD.houseWidth * lat,
+    ((W / 2 + 60) * (WORLD.firstZ + WORLD.stagger)) / f -
+      (roadHalf + curb + sidewalk + lawn),
+  )
   const { houseDepth, gap } = WORLD
   const bands = {
     road: roadHalf,

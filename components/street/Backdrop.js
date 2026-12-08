@@ -429,7 +429,9 @@ export const Backdrop = memo(function Backdrop({
   scale = backdropScale(layout),
 }) {
   const { W, cx, hy, f, lat, t } = layout
-  const sx = (f / 560) * lat
+  // squashed under a low cloud: shrink sideways by as much, about the
+  // vanishing point, so everything stays inside the V between the rows
+  const sx = (f / 560) * lat * Math.min(1, scale / backdropScale(layout))
   const s = scale
   // on phones the signpost's blades reach in over the left arm of the V, so
   // the bridge side draws in a little

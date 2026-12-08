@@ -301,7 +301,18 @@ function cloudSlots(layout, introBox, sun) {
   }
   if (!introBox) return [hero]
   return [
-    clearOfIntro(hero, introBox, sun, W, L(hy - 50, hy - 80), !!sun.perch),
+    clearOfIntro(
+      hero,
+      introBox,
+      sun,
+      W,
+      // never so low that San Francisco has to shrink below ~2/3 of its size
+      Math.min(
+        L(hy - 50, hy - 80),
+        hy - 16 - 170 * 0.65 * backdropScale(layout),
+      ),
+      !!sun.perch,
+    ),
   ]
 }
 

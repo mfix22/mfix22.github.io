@@ -583,7 +583,11 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
   const { st, qa, W, B, top, f2, bay, za, zb, ze, sideTop } = pl
   const lat = layout.lat
   const ppu = layout.pxPerUnit(z0)
-  const lod = lodOf(ppu)
+  // Wide windows widen the lens (geometry.js f grows past aspect 1.6). Past
+  // about 3:1 that mustn't pull the far houses up a level of detail and the
+  // scene over its element budget, so detail is chosen as if f were at most
+  // 700 (ink weights still follow the real ppu).
+  const lod = lodOf(Math.min(ppu, 700 / z0))
   const lit = side < 0 // the facade faces the sun
   const sch = house.colors // a painted-lady colourway (palette.HOUSES)
   const c = (hex) => hazed(hex, z0)
@@ -1053,7 +1057,10 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
   // phones they ride up above the basement)
   let sideNum = null
   if ((hero || exposed > 1.6) && lod >= 2) {
-    const low = hero && side < 0 && layout.nav === 'signpost'
+    // (and on the right house on phones, where the bulletin board stands in
+    // front of its upper floor)
+    const low =
+      hero && layout.nav === 'signpost' && (side < 0 || layout.t < 0.05)
     const fs = hero ? 0.72 : 0.62
     const nw = fs * 0.62 * String(house.number).length
     const yN = low
@@ -1064,11 +1071,13 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
         : top - 0.95
       : Math.max(nbTop + 0.55, (qa ? wallH : sideTop) - 1.15)
     let uN = hero ? (house.cottage ? 3.55 : 3.4) : 1.55
-    if (low) {
+    if (low && side < 0) {
       const u2 = house.cottage ? 5.35 : 5.1
       const x2 = Math.min(Gs(u2 - nw / 2, yN)[0], Gs(u2 + nw / 2, yN)[0])
       uN = x2 > layout.W * 0.03 ? u2 : house.cottage ? 2.22 : 2.05
     }
+    // on the right house, under the front window column, left of the meter
+    if (low && side > 0) uN = house.cottage ? 2.22 : 2.05
     occ.push([
       uN - nw / 2 - 0.15,
       uN + nw / 2 + 0.15,
@@ -1108,6 +1117,7 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
     const rw = rng(S0 + 140)
     const DRESS = ['blind', 'curtain', 'ac', 'plant', null, null, 'blind']
     let u = house.cottage ? 9.0 : 7.8
+    const last = [] // each floor's last dressing
     while (u + 0.9 < Math.min(uVis, W - 0.9)) {
       // a narrow bathroom light now and then (set higher in the wall)
       const narrow = rw() < 0.2
@@ -1118,9 +1128,13 @@ const HouseArt = memo(function HouseArt({ layout, house }) {
         // ...and a blank where a stair or a closet is (never a whole column)
         if (rw() < (i ? 0.1 : 0.16) && !blank) {
           blank = true
+          last[i] = null
           return
         }
-        const dressK = DRESS[Math.floor(rw() * DRESS.length)]
+        let dressK = DRESS[Math.floor(rw() * DRESS.length)]
+        // (never the same thing twice running along a floor)
+        if (dressK === last[i]) dressK = null
+        last[i] = dressK
         sideWins.push([u, u + w, narrow ? y0 + 0.5 : y0, y1, head, dressK])
       })
       u += 3 + rw() * 0.55 - (narrow ? 0.3 : 0)
