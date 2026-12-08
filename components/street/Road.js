@@ -395,8 +395,7 @@ export const Road = memo(function Road({ layout }) {
 
   // ------------------------------------------------------------ tree wells
   // San Francisco street trees grow out of a square of dirt cut into the
-  // sidewalk by the curb, with a concrete lip round it. (The big trees out
-  // past the near houses on ultrawide screens stand in the yards.)
+  // sidewalk by the curb, with a concrete lip round it.
   let wells = ''
   let wellDark = ''
   for (const t of layout.trees) {

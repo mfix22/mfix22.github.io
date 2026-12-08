@@ -1651,7 +1651,7 @@ export const Extras = memo(function Extras({ layout }) {
   // slides sideways), so the flock glides 45+ units under it, over the far end
   // of the street and short of the right-hand roofs; on phones the cumulus
   // fills the band under the intro down to at most hy - 50, so the flock
-  // skims the hazy ridge just over the horizon, under its belly.
+  // skims the hazy city just over the horizon, under its belly.
   const k = Math.min(1, Math.max(0, (t - 0.22) / 0.4))
   const lerp = (a, b) => a + (b - a) * k
   const fx = lerp(W * 0.5, W * 0.53)
