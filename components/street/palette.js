@@ -25,8 +25,6 @@ export const CLOUD = '#fdf5e2' // cream-white lit cloud
 export const CLOUD_WARM = '#f8ddb0' // sun-side rim light
 export const CLOUD_SHADE = '#a59db2' // the flat mauve-grey underside
 export const CLOUD_SHADE_DEEP = '#7c7290' // the darkest belly band
-export const HILLS = ['#a7b79c', '#8ea58c'] // far ridge (back, front)
-export const RIDGE_PROPS = '#7d8d82' // water tower / radio mast on the ridge
 
 // ---------------------------------------------------------------- ground
 export const GRASS = '#a2a748' // sun-dried olive-green lawn
@@ -249,7 +247,6 @@ export const HT = {
   amber3: 'st-ht-amber3',
   sun1: 'st-ht-sun1', // sun halo rings
   sun2: 'st-ht-sun2',
-  teal: 'st-ht-teal', // far ridge
   cyan: 'st-ht-cyan', // upper sky screen
 }
 export const HALFTONES = [
@@ -260,7 +257,6 @@ export const HALFTONES = [
   { id: HT.amber3, size: 7, r: 2.2, color: '#e8a94d', opacity: 1, angle: 45 },
   { id: HT.sun1, size: 8, r: 1.6, color: '#f6c15a', opacity: 1, angle: 45 },
   { id: HT.sun2, size: 8, r: 2.6, color: '#f6c15a', opacity: 1, angle: 45 },
-  { id: HT.teal, size: 8, r: 1.3, color: '#5f9a9c', opacity: 0.55, angle: 30 },
   { id: HT.cyan, size: 9, r: 1.5, color: '#2f8fb0', opacity: 0.35, angle: 30 },
 ]
 
@@ -315,7 +311,7 @@ export const NIGHT_GLOW = '#e88b5c' // the town's warm glow over the horizon
 // The colour grades (night.js nightOf): desaturate, raise to `gamma`,
 // multiply by `mul` and add `lift` (all on 0..1 channels).
 export const NIGHT_GRADE = {
-  // the street, houses, trees, poles, props and the far ridge
+  // the street, houses, trees, poles, props and the city across the bay
   scene: {
     desat: 0.3,
     gamma: 1.05,

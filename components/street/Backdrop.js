@@ -1,31 +1,40 @@
 import { memo } from 'react'
 import {
   LIGHT,
+  area,
   brush,
   circle,
   densify,
-  inside,
+  hazed,
   n1,
   outline,
   poly,
-  puffs,
   rng,
   spline,
 } from './ink'
-import { CLOUD, CLOUD_SHADE, INK, SKY_BOTTOM, mix, shadowOf } from './palette'
+import {
+  BAY,
+  CLOUD,
+  CLOUD_SHADE,
+  INK,
+  SKY_BOTTOM,
+  mix,
+  shadowOf,
+} from './palette'
 
 // San Francisco across the end of the street: the street runs down to the
 // bay, and over the water sit the Marin Headlands with Mount Tamalpais behind
 // them, the Golden Gate Bridge on the left with Karl the Fog pouring in over
 // the headlands and lying on the water under it, Alcatraz straight ahead,
-// and on the right Telegraph Hill with Coit Tower and the downtown towers
-// (the Transamerica Pyramid, Salesforce Tower and friends).
+// Telegraph Hill with Coit Tower just right of it, and on the right the
+// downtown towers (the Transamerica Pyramid, Salesforce Tower and friends).
 //
 // The two rows of Victorians hide everything below their rooflines, so all
 // of it is composed for the V of sky between them (plus the little window
 // down to the water past the last houses): the bridge in the left arm, the
-// city in the right arm, Mount Tam in the middle and Alcatraz at the very
-// end of the street. Positions are in "desktop units" round the vanishing
+// city in the right arm, Mount Tam in the middle, and Alcatraz and Telegraph
+// Hill side by side at the very end of the street, where the V is open down
+// to the water. Positions are in "desktop units" round the vanishing
 // point and scale with the street's own perspective: sideways like the house
 // fronts (f × lat), up like their cornices (f × (cornice − camera height)),
 // so the landmarks stay inside the V on every screen. Where the hero cloud
@@ -47,8 +56,10 @@ const HAZE = SKY_BOTTOM
 const TAM = mix('#9cae9f', HAZE, 0.32) // Mount Tam and the East Bay hills
 const HEADLAND = '#a2b18c' // the Marin Headlands
 const HEADLAND_SH = shadowOf(HEADLAND, 0.24)
-const BAY = '#74a7ad'
-const BAY_DEEP = shadowOf(BAY, 0.25) // the far shore's reflection
+// the far water: the same colour as Road's band of bay at the street's end
+// (hazed for depth 300), so the two meet without a seam, by day and at night
+const WATER = hazed(BAY, 300)
+const WATER_DEEP = shadowOf(WATER, 0.25) // the far shore's reflection
 const GLINT = '#fbf0d2'
 // International Orange, sun-faded into the afternoon haze
 const BRIDGE = mix('#c0362c', HAZE, 0.12)
@@ -61,7 +72,8 @@ const ROCK = '#b39b79' // Alcatraz
 const ROCK_SH = shadowOf(ROCK, 0.36)
 const HILL = '#9aa877' // Telegraph Hill, greener and nearer than Marin
 const HILL_SH = shadowOf(HILL, 0.32)
-const PASTEL = '#e9b3a4' // the little houses on Telegraph Hill
+const PASTEL = '#e9b3a4' // the little houses on Telegraph Hill (and cream)
+const BUTTER = '#e9cf8c'
 const STONE = '#f3ebd7' // the Pyramid, Salesforce Tower, Coit, the cellhouse
 const STONE_SH = shadowOf(STONE, 0.36)
 const CITY = '#c9bea4' // the farther towers, in warm stone
@@ -72,6 +84,7 @@ const GLASS_SH = shadowOf(GLASS, 0.4)
 // night (inline styles: the night grade leaves these alone)
 const LIT = '#ffd88a' // windows, the deck lights, the hills, the lighthouse
 const GLOW = '#ffe0a0' // soft halos round the brightest lights
+const HALO = '#b9c8f0' // the cool halo round Salesforce Tower's crown
 const WHITE = '#f3efff' // Salesforce Tower's crown and floodlit Coit Tower
 const RED = '#ff5b4a' // aviation lights
 const FLOOD = '#e8774e' // the bridge's floodlit towers
@@ -98,35 +111,154 @@ function hull(points) {
   return half(p).concat(half(p.slice().reverse()))
 }
 
+// ------------------------------------------------------------- occlusion
+// The backdrop is cut wherever something nearer covers it: ink stops at a
+// nearer tower, window lights and glints are skipped behind the houses. All
+// of that is point-in-polygon testing, and doing it naively (every sample
+// against every polygon) made the backdrop the slowest thing in the scene's
+// first pass. So:
+// - every polygon a test may look at is `boxed` (it carries its bounding
+//   box): a point outside the box is rejected with four comparisons, and a
+//   line is first culled against the boxes (`near`), so most lines are never
+//   sampled at all;
+// - along a level line (floor lines, rows of windows) the polygons' edge
+//   crossings are worked out once per row (`rowOf`) instead of per sample;
+// - ink along an edge that is certainly hidden (deep inside one house, or
+//   under the street and the bay, which Road paints over everything below
+//   the horizon) isn't drawn at all (`buried`);
+// - the hot loops index their arrays instead of destructuring them (the
+//   client bundle is ES5, where every `[x, y] = p` and `for…of` is a helper
+//   call).
+// The first two give exactly the same drawing (a point outside a polygon's
+// box is never inside it, and rowOf does inside()'s arithmetic); the third
+// only leaves out what nothing would show.
+function boxed(P) {
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (let i = 0; i < P.length; i++) {
+    const x = P[i][0]
+    const y = P[i][1]
+    if (x < x0) x0 = x
+    if (x > x1) x1 = x
+    if (y < y0) y0 = y
+    if (y > y1) y1 = y
+  }
+  return { P, x0, y0, x1, y1 }
+}
+
+// ink.inside() (even-odd point in polygon), with the same arithmetic.
+function pip(P, x, y) {
+  let c = false
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const xi = P[i][0]
+    const yi = P[i][1]
+    const xj = P[j][0]
+    const yj = P[j][1]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
+  }
+  return c
+}
+
+// Is (x, y) inside any of the boxed polygons?
+function covers(list, x, y) {
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i]
+    if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && pip(b.P, x, y))
+      return true
+  }
+  return false
+}
+
+// The boxed polygons of `list` whose boxes meet the box of the points `pts`.
+function near(list, pts) {
+  if (!list.length) return list
+  const b = boxed(pts)
+  return list.filter(
+    (o) => o.x0 <= b.x1 && o.x1 >= b.x0 && o.y0 <= b.y1 && o.y1 >= b.y0,
+  )
+}
+
+// Point-in-polygon along one row: pip(P, x, y) for any x at this y, with
+// the edge crossings worked out once (the same arithmetic).
+function rowOf(P, y) {
+  const cs = []
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const xi = P[i][0]
+    const yi = P[i][1]
+    const xj = P[j][0]
+    const yj = P[j][1]
+    if (yi > y !== yj > y) cs.push(((xj - xi) * (y - yi)) / (yj - yi) + xi)
+  }
+  return (x) => {
+    let c = false
+    for (let i = 0; i < cs.length; i++) if (x < cs[i]) c = !c
+    return c
+  }
+}
+
+// The row tests of the boxed polygons of `list` that reach row y, as one
+// test: is x at this y inside any of them?
+function rowCovers(list, y) {
+  const rows = []
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i]
+    if (o.y0 <= y && o.y1 >= y) rows.push(rowOf(o.P, y))
+  }
+  if (!rows.length) return () => false
+  return (x) => {
+    for (let i = 0; i < rows.length; i++) if (rows[i](x)) return true
+    return false
+  }
+}
+
 // Where the houses certainly hide the backdrop: each house's box up to a
-// little under its cornice line. Only used to skip detail nobody would see
-// (window lights, glints, suspenders); the drawing never depends on it.
+// little under its cornice line, as boxed convex hulls that also know how
+// deep inside them a point is (`depth`, negative outside). Only used to skip
+// detail nobody would see; the drawing never depends on it.
 function houseMask(layout) {
-  const hulls = layout.houses.map((h) => {
+  return layout.houses.map((h) => {
     const top = h.wallH - 0.4
     const pts = []
     for (const x of [h.xInner, h.xOuter])
       for (const y of [0, top])
         for (const z of [h.zFront, h.zBack]) pts.push(layout.project(x, y, z))
-    return hull(pts)
+    const P = hull(pts)
+    const sg = area(P) > 0 ? 1 : -1
+    // each edge as its start point and its unit direction (inside on the left)
+    const E = []
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i]
+      const b = P[(i + 1) % P.length]
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      E.push(a[0], a[1], (sg * (b[0] - a[0])) / l, (sg * (b[1] - a[1])) / l)
+    }
+    const depth = (x, y) => {
+      let d = Infinity
+      for (let i = 0; i < E.length; i += 4)
+        d = Math.min(d, E[i + 2] * (y - E[i + 1]) - E[i + 3] * (x - E[i]))
+      return d
+    }
+    return { ...boxed(P), depth }
   })
-  return (x, y) => hulls.some((P) => inside(P, x, y))
 }
 
-const under = (polys, x, y) => polys.some((P) => inside(P, x, y))
-
-// Ink along a polyline only where none of the `front` polygons (drawn over
-// it) cover it, as tapered brush runs.
+// Ink along a polyline only where none of the boxed `front` polygons (drawn
+// over it) cover it, as tapered brush runs.
 function inkRuns(pts, front, opts) {
   const line = densify(pts, 1.5)
+  const f = near(front, pts)
+  if (!f.length) return line.length > 1 ? brush(line, opts) : ''
   let d = ''
   let run = []
   const flush = () => {
     if (run.length > 1) d += brush(run, opts)
     run = []
   }
-  for (const p of line) {
-    if (under(front, p[0], p[1])) flush()
+  for (let i = 0; i < line.length; i++) {
+    const p = line[i]
+    if (covers(f, p[0], p[1])) flush()
     else run.push(p)
   }
   flush()
@@ -134,8 +266,9 @@ function inkRuns(pts, front, opts) {
 }
 
 // Light-aware ink round a straight-edged polygon (like ink.edges), each side
-// cut where something nearer covers it.
-function inkPoly(P, front, { w, min = 0.35, seed = 1 }) {
+// cut where something nearer (boxed `front`) covers it, and left out where
+// `buried(a, b, margin)` says nothing would show it.
+function inkPoly(P, front, { w, min = 0.35, seed = 1, buried = null }) {
   let sg = 0
   for (let i = 0; i < P.length; i++) {
     const a = P[i]
@@ -150,7 +283,7 @@ function inkPoly(P, front, { w, min = 0.35, seed = 1 }) {
     const dx = b[0] - a[0]
     const dy = b[1] - a[1]
     const l = Math.hypot(dx, dy) || 1
-    if (l < 0.4) continue
+    if (l < 0.4 || (buried && buried(a, b, w + 0.5))) continue
     const dot = ((sg * dy) / l) * LIGHT[0] + ((-sg * dx) / l) * LIGHT[1]
     d += inkRuns([a, b], front, {
       w: w * (min + (1 - min) * clamp((1 - dot) / 2, 0, 1)),
@@ -164,10 +297,16 @@ function inkPoly(P, front, { w, min = 0.35, seed = 1 }) {
   return d
 }
 
-// Straight segments for a stroked <path>, cut where `front` covers them or
-// the houses certainly do.
-function segRuns(a, b, front, hidden) {
+// Straight segments for a stroked <path>, cut where the boxed `front`
+// polygons cover them or the houses (`mask`) certainly do.
+function segRuns(a, b, front, mask) {
+  const f = mask
+    ? near(front, [a, b]).concat(near(mask, [a, b]))
+    : near(front, [a, b])
+  if (!f.length) return `M${n1(a[0])},${n1(a[1])}L${n1(b[0])},${n1(b[1])}`
   const line = densify([a, b], 1.5)
+  // (along a level line every sample has the same y)
+  const level = a[1] === b[1] && rowCovers(f, a[1])
   let d = ''
   let run = []
   const flush = () => {
@@ -177,12 +316,73 @@ function segRuns(a, b, front, hidden) {
     }
     run = []
   }
-  for (const p of line) {
-    if ((hidden && hidden(p[0], p[1])) || under(front, p[0], p[1])) flush()
+  for (let i = 0; i < line.length; i++) {
+    const p = line[i]
+    if (level ? level(p[0]) : covers(f, p[0], p[1])) flush()
     else run.push(p)
   }
   flush()
   return d
+}
+
+// The lit faces of a fog bank's lumps: exactly ink.puffs()'s `lit` (the
+// same sort, rays and cuts), minus its creases (a bank is inked along its
+// outline instead), and with each lump cut only by the lumps that overlap
+// it: a ray from inside a lump leaves it before it can reach any lump that
+// doesn't, so no other lump can change its lit face.
+function litPuffs(lumps, rays) {
+  const lx = LIGHT[0]
+  const ly = LIGHT[1]
+  const nudge = 0.41
+  const order = lumps.slice().sort((a, b) => a.y - b.y || b.r - a.r)
+  // where a ray from (cx, cy) along (ux, uy) leaves / first enters circle o
+  const exit = (cx, cy, ux, uy, o) => {
+    const ox = cx - o.x
+    const oy = cy - o.y
+    const bb = ux * ox + uy * oy
+    const disc = bb * bb - (ox * ox + oy * oy - o.r * o.r)
+    return disc < 0 ? 0 : -bb + Math.sqrt(disc)
+  }
+  const entry = (cx, cy, ux, uy, o) => {
+    const ox = cx - o.x
+    const oy = cy - o.y
+    const bb = ux * ox + uy * oy
+    const cc = ox * ox + oy * oy - o.r * o.r
+    const disc = bb * bb - cc
+    if (cc <= 0) return 0
+    if (disc < 0) return Infinity
+    const t = -bb - Math.sqrt(disc)
+    return t > 0 ? t : Infinity
+  }
+  let lit = ''
+  for (let k = 0; k < order.length; k++) {
+    const q = order[k]
+    const front = []
+    for (let i = k + 1; i < order.length; i++) {
+      const o = order[i]
+      if (Math.hypot(o.x - q.x, o.y - q.y) < o.r + q.r + 1) front.push(o)
+    }
+    const off = {
+      x: q.x + q.r * lx * nudge,
+      y: q.y + q.r * ly * nudge,
+      r: q.r * 0.9,
+    }
+    const cx = q.x + q.r * lx * nudge * 0.62
+    const cy = q.y + q.r * ly * nudge * 0.62
+    if (front.some((o) => Math.hypot(cx - o.x, cy - o.y) < o.r)) continue
+    const ring = []
+    for (let j = 0; j < rays; j++) {
+      const a = (j / rays) * Math.PI * 2
+      const ux = Math.cos(a)
+      const uy = Math.sin(a)
+      let t = Math.min(exit(cx, cy, ux, uy, q), exit(cx, cy, ux, uy, off))
+      for (let i = 0; i < front.length; i++)
+        t = Math.min(t, entry(cx, cy, ux, uy, front[i]))
+      ring.push([cx + ux * t, cy + uy * t])
+    }
+    lit += poly(ring)
+  }
+  return lit
 }
 
 const rect = (x0, y0, x1, y1) => [
@@ -206,29 +406,58 @@ const profile = (ctrl) => (v) => {
 
 // ------------------------------------------------------------ the drawing
 
-export const Backdrop = memo(function Backdrop({
-  layout,
-  cloudY = null,
-  cloudL = 0,
-  cloudR = 0,
-}) {
-  const { W, cx, hy, f, lat, camH, t } = layout
-  // the street's own perspective (see the header)
+/**
+ * The backdrop's scale for this layout: the street's own perspective (see the
+ * header), shrunk where the hero cloud (`cloud`: its belly's y and its left
+ * and right edges) hangs low over the V, to keep Salesforce Tower under it.
+ * Sky works this out and hands Backdrop just the number, so the backdrop is
+ * only redrawn when the layout or the number changes, not every time the
+ * hero cloud shifts a little (e.g. when the intro is re-measured).
+ */
+export function backdropScale(layout, cloud = null) {
+  const { cx, hy, f, lat, camH } = layout
   const k = f / 560
   const sx = k * lat
-  let s = (k * (9.2 - camH)) / 5.6
-  // keep Salesforce Tower under the hero cloud where it hangs over the V
-  if (cloudY != null && cloudL < cx + 150 * sx && cloudR > cx - 130 * sx)
-    s = Math.min(s, (hy - cloudY - 16) / 170)
+  const s = (k * (9.2 - camH)) / 5.6
+  if (cloud && cloud.left < cx + 150 * sx && cloud.right > cx - 130 * sx)
+    return Math.min(s, (hy - cloud.y - 16) / 170)
+  return s
+}
+
+export const Backdrop = memo(function Backdrop({
+  layout,
+  scale = backdropScale(layout),
+}) {
+  const { W, cx, hy, f, lat, t } = layout
+  const sx = (f / 560) * lat
+  const s = scale
   // on phones the signpost's blades reach in over the left arm of the V, so
   // the bridge side draws in a little
   const lean = lerp(0.84, 1, clamp(t / 0.25, 0, 1))
   const X = (v) => cx + v * sx * (v < 0 ? lean : 1)
   const Y = (v) => hy - v * s
   const iw = (w) => Math.max(0.55, w * s)
-  const hidden = houseMask(layout)
+  const mask = houseMask(layout)
+  const hidden = (x, y) => covers(mask, x, y)
+  // is the line a–b certainly out of sight, `m` units clear of whatever
+  // hides it: deep inside one house, or under the ground and the water?
+  const buried = (a, b, m) =>
+    (a[1] > hy + m && b[1] > hy + m) ||
+    mask.some(
+      (o) =>
+        Math.min(a[0], b[0]) > o.x0 &&
+        Math.max(a[0], b[0]) < o.x1 &&
+        Math.min(a[1], b[1]) > o.y0 &&
+        Math.max(a[1], b[1]) < o.y1 &&
+        o.depth(a[0], a[1]) > m &&
+        o.depth(b[0], b[1]) > m,
+    )
   const x0 = -8
   const x1 = W + 8
+  // 0 on phones and portrait tablets, 1 from landscape tablets up: where the
+  // V is narrow (and its far street lamps hang right over the middle of it)
+  // Alcatraz and Telegraph Hill close in to the left of them
+  const roomy = clamp((t - 0.15) / 0.5, 0, 1)
   const wide = Math.max(1400, (W / 2 / (sx * lean)) * 1.1)
 
   // ------------------------------------------------------- hills and water
@@ -238,7 +467,12 @@ export const Backdrop = memo(function Backdrop({
       { step: 6 },
     ).filter((p) => p[0] > x0 - 40 && p[0] < x1 + 40)
   const land = (top) =>
-    poly([...top, [top[top.length - 1][0], hy + 4], [top[0][0], hy + 4]])
+    poly(
+      top.concat([
+        [top[top.length - 1][0], hy + 4],
+        [top[0][0], hy + 4],
+      ]),
+    )
 
   // Mount Tam (West Peak, East Peak) and the East Bay hills
   const tamTop = ridge([
@@ -352,11 +586,20 @@ export const Backdrop = memo(function Backdrop({
     if (!on.length) return null
     const a = Math.min(...on.map((l) => l.x - l.r))
     const b = Math.max(...on.map((l) => l.x + l.r))
+    // the top edge: the highest lump over each column (sweeping along, so
+    // each column only looks at the lumps that reach it)
+    const byLeft = on.slice().sort((p, q) => p.x - p.r - (q.x - q.r))
+    let next = 0
+    let live = []
     const top = []
     for (let x = a; x <= b + 0.9; x += 1) {
       const xx = Math.min(x, b)
+      while (next < byLeft.length && byLeft[next].x - byLeft[next].r <= xx)
+        live.push(byLeft[next++])
+      live = live.filter((l) => l.x + l.r >= xx)
       let y = Infinity
-      for (const l of on) {
+      for (let i = 0; i < live.length; i++) {
+        const l = live[i]
         const dx = xx - l.x
         if (Math.abs(dx) < l.r)
           y = Math.min(y, l.y - Math.sqrt(l.r * l.r - dx * dx))
@@ -365,15 +608,13 @@ export const Backdrop = memo(function Backdrop({
       if (y < Infinity && sxx > x0 - 4 && sxx < x1 + 4)
         top.push([sxx, Math.min(y, hy + 6)])
     }
-    const shape = [
-      ...top,
+    const shape = top.concat([
       [top[top.length - 1][0], hy + 8],
       [top[0][0], hy + 8],
-    ]
-    const pf = puffs(on, { light: LIGHT, w: iw(0.8), seed, rays: 30 })
+    ])
     return {
       shape,
-      lit: pf.lit.replace(
+      lit: litPuffs(on, 30).replace(
         /(-?[\d.]+),(-?[\d.]+)/g,
         (m, x, y) => `${n1(stretch(+x))},${y}`,
       ),
@@ -387,23 +628,27 @@ export const Backdrop = memo(function Backdrop({
       }),
     }
   }
+  // (far out on the left it stays low, under the coping of the first
+  // cottages on phones and tablets, where only a fringe of it would show)
   const backFog = bank(
     [
-      [-1400, 64],
-      [-700, 80],
-      [-420, 72],
+      [-1400, 50],
+      [-760, 54],
+      [-610, 56],
+      [-520, 70],
+      [-420, 74],
       [-260, 90],
       [-160, 92],
       [-104, 97],
       [-74, 86],
       [-54, 70],
-      [-40, 50],
-      [-26, 40],
-      [-6, 36],
-      [12, 32],
-      [26, 22],
-      [36, 8],
-      [42, -2],
+      [-42, 52],
+      [-32, 36],
+      [-24, 22],
+      [-14, 12],
+      [-2, 9],
+      [10, 7],
+      [20, -2],
     ],
     17,
     1.2,
@@ -417,15 +662,16 @@ export const Backdrop = memo(function Backdrop({
       [-70, 38],
       [-54, 42],
       [-42, 34],
-      [-30, 30],
-      [-20, 18],
-      [-12, 8],
-      [-6, -2],
+      [-36, 30],
+      [-30, 18],
+      [-24, 8],
+      [-18, -2],
     ],
     23,
     1.5,
   )
-  const fogs = [frontFog, backFog].filter(Boolean).map((b) => b.shape)
+  const fogs = [frontFog, backFog].filter(Boolean).map((b) => boxed(b.shape))
+  const fogFront = frontFog ? fogs.slice(0, 1) : []
 
   // -------------------------------------------------- the Golden Gate Bridge
   // Tower A (south, nearer) and B (north, farther) in a projective frame so
@@ -487,7 +733,7 @@ export const Backdrop = memo(function Backdrop({
         BP(u, side * legOut(0), -4),
       ]
       bShade += poly(P)
-      legs.push(P)
+      legs.push(boxed(P))
       towerInk.push([P, u])
       // lit: all but a shadow strip down the leg's left side
       const lit = []
@@ -520,7 +766,7 @@ export const Backdrop = memo(function Backdrop({
         BP(u, a, h + th / 2),
         BP(u, -a, h + th / 2),
       ])
-      legs.push(P)
+      legs.push(boxed(P))
       towerInk.push([P, u])
     }
   }
@@ -530,7 +776,7 @@ export const Backdrop = memo(function Backdrop({
   let run = []
   for (let u = -0.6; u <= 1.27; u += 0.004) {
     const p = BP(u, 0, DECK)
-    if (under(legs, p[0], p[1])) {
+    if (covers(legs, p[0], p[1])) {
       if (run.length > 1) deckRuns.push(run)
       run = []
     } else run.push(u)
@@ -543,8 +789,8 @@ export const Backdrop = memo(function Backdrop({
     const top = r.map((u) => BP(u, 0, DECK + 1.6))
     const mid = r.map((u) => BP(u, 0, DECK + 0.3))
     const bot = r.map((u) => BP(u, 0, DECK - 1.8))
-    deckLit += poly([...top, ...mid.slice().reverse()])
-    deckShade += poly([...mid, ...bot.slice().reverse()])
+    deckLit += poly(top.concat(mid.slice().reverse()))
+    deckShade += poly(mid.concat(bot.slice().reverse()))
     deckEdges.push(top, bot)
   }
   // the main cables (near and far), and suspenders off the near one
@@ -574,12 +820,13 @@ export const Backdrop = memo(function Backdrop({
       BP(u, 4.2, cableH(u) - 0.5),
       BP(u, 4.2, DECK + 1.6),
       [],
-      hidden,
+      mask,
     )
   }
   let bInk = ''
   towerInk.forEach(([P, u], i) => {
     bInk += inkPoly(P, [], {
+      buried,
       w: iw(1.05 * axis(u).k),
       min: 0.3,
       seed: 70 + i * 9,
@@ -619,9 +866,14 @@ export const Backdrop = memo(function Backdrop({
   }
 
   // ------------------------------------------------------------ Alcatraz
-  const ax = X(2)
-  const AL = (dx, h) => [ax + dx * sx, Y(h)] // the rock squeezes like land
-  const AB = (dx, h) => [ax + dx * s, Y(h)] // its buildings keep their shape
+  // A little larger than life and lifted a touch off the horizon (more so
+  // on phones), so the cellhouse and the lighthouse read at every size. The
+  // rock squeezes sideways like the land (a little less), its buildings keep
+  // their shape and stand on it wherever it ends up.
+  const ax = X(lerp(-23, -15, roomy))
+  const ak = lerp(1.45, 1.35, roomy)
+  const AY = (h) => Y(2.6 + h * ak)
+  const AL = (dx, h) => [ax + dx * ak * 0.75 * ((sx + s) / 2), AY(h)]
   const rock = spline(
     [
       [-16, -1, 1],
@@ -637,6 +889,15 @@ export const Backdrop = memo(function Backdrop({
     ].map(([d, h, c]) => (c ? [...AL(d, h), 1] : AL(d, h))),
     { step: 2 },
   )
+  const rockY = (x) => {
+    for (let i = 1; i < rock.length; i++)
+      if (rock[i][0] >= x) {
+        const [a, ya] = rock[i - 1]
+        const [b, yb] = rock[i]
+        return lerp(ya, yb, (x - a) / (b - a || 1))
+      }
+    return hy
+  }
   const rockSh = poly([
     AL(-16, -1),
     AL(-15.5, 2.6),
@@ -646,33 +907,59 @@ export const Backdrop = memo(function Backdrop({
     AL(-8, 1.5),
     AL(-6.5, -1),
   ])
-  const cell = rect(...AB(-5.5, 8), ...AB(6.5, 13.6))
-  const cellSh = rect(...AB(-5.5, 8), ...AB(-4, 13.6))
-  const lhouse = [AB(-10.6, 6.5), AB(-8.4, 6.5), AB(-8.7, 20), AB(-10.3, 20)]
-  const lantern = rect(...AB(-10.7, 20), ...AB(-8.3, 22.8))
-  const lamp = AB(-9.5, 21.4)
+  const bu = ak * s
+  // the cellhouse, its shadowed end and its tall barred windows
+  const cellL = AL(1, 0)[0] - 6 * bu
+  const cellR = cellL + 12 * bu
+  const cellB = Math.max(rockY(cellL), rockY(cellR)) + 0.3 * bu
+  const cellT = AY(13.6)
+  const cell = rect(cellL, cellB, cellR, cellT)
+  let cellSh = poly(rect(cellL, cellB, cellL + 1.5 * bu, cellT))
+  for (const d of [2.5, 4.5, 6.5, 8.5, 10.5])
+    cellSh += poly(
+      rect(cellL + d * bu, AY(12.4), cellL + (d + 0.8) * bu, AY(9.4)),
+    )
+  // the lighthouse rising from behind it, with its dark lantern room
+  const lhx = cellL + 4.8 * bu
+  const lhy = rockY(lhx) + 0.4 * bu
+  const lhouse = [
+    [lhx - 1.1 * bu, lhy],
+    [lhx + 1.1 * bu, lhy],
+    [lhx + 0.8 * bu, AY(20)],
+    [lhx - 0.8 * bu, AY(20)],
+  ]
+  const lantern = rect(lhx - 1.2 * bu, AY(20), lhx + 1.2 * bu, AY(22.8))
+  const lamp = [lhx, AY(21.4)]
 
   // ---------------------------------------------- Telegraph Hill and Coit
-  const tx = X(44)
-  const TH = (dx, h) => [tx + dx * sx, Y(h)]
-  const TB = (dx, h) => [tx + dx * s, Y(h)]
+  // Just right of Alcatraz, where the end of the V is open, well clear of
+  // downtown, and high enough that its wooded crown with Coit Tower on top
+  // and the houses on its near slope stand over the right row's trees and
+  // cornices (and left of its far street lamps) at every size.
+  const tx = X(lerp(10, 18, roomy))
+  const TH = (dx, h) => [tx + dx * sx * lerp(0.85, 1, roomy), Y(h)]
   const hillTop = spline(
     [
-      [-34, -1],
-      [-26, 7],
-      [-16, 20],
-      [-6, 29],
-      [2, 31.4],
-      [10, 29.2],
-      [19, 22.5],
-      [29, 14.5],
-      [40, 9],
-      [54, 3.5],
-      [62, -1],
+      [-22, -1],
+      [-18, 11.5],
+      [-14, 22],
+      [-10, 30.5],
+      [-6, 36.5],
+      [-2, 40.3],
+      [3, 42],
+      [8, 41.3],
+      [13, 38.7],
+      [19, 34.4],
+      [26, 28.6],
+      [34, 22.2],
+      [44, 15.2],
+      [56, 8.2],
+      [68, 3],
+      [80, -1],
     ].map(([d, h]) => TH(d, h)),
     { step: 2 },
   )
-  const hillPoly = [...hillTop, TH(62, -3), TH(-34, -3)]
+  const hillPoly = hillTop.concat([TH(80, -3), TH(-22, -3)])
   const hillAt = (x) => {
     for (let i = 1; i < hillTop.length; i++)
       if (hillTop[i][0] >= x) {
@@ -682,38 +969,64 @@ export const Backdrop = memo(function Backdrop({
       }
     return hy
   }
-  // its left flank in shadow, and its trees in dark clumps
-  const flankEnd = hillTop.findIndex((p) => p[0] >= TH(1, 0)[0])
+  // its left flank in shadow, and its trees in dark clumps: Pioneer Park
+  // round the crown, a few more down the far slope
+  const flankEnd = hillTop.findIndex((p) => p[0] >= TH(0, 0)[0])
   let hillShade = poly([
     ...hillTop.slice(0, flankEnd + 1),
-    TH(-4, 15),
-    TH(-12, 5),
-    TH(-18, -2),
+    TH(-3, 28),
+    TH(-9, 11),
+    TH(-15, -2),
   ])
   const rt = rng(41)
-  for (let i = 0; i < 10; i++) {
-    const x = TH(lerp(-26, 50, rt()), 0)[0]
-    const y = hillAt(x) + (0.6 + rt() * 2.4) * s
-    hillShade += circle(x, y, (1.4 + rt() * 1.3) * s)
+  for (let i = 0; i < 13; i++) {
+    const x = TH(i < 8 ? lerp(-4, 11, rt()) : lerp(11, 50, rt()), 0)[0]
+    const y = hillAt(x) + (0.5 + rt() * 2) * s
+    hillShade += circle(x, y, (1.5 + rt() * 1.3) * s)
   }
-  // little houses stepping down the slopes, pastel and cream
-  let pastel = ''
-  let cream = ''
+  // houses in terraces along the slopes below the trees, in pastels and
+  // cream: each row follows the hill line (every house's roof under it)
+  const houseFill = ['', '', '']
+  const houseLit = []
+  const placed = []
   let n = 0
-  for (const [d0, d1] of [
-    [-24, -9],
-    [12, 50],
+  const bw = 3.6 * s
+  const bh = 3.2 * s
+  const step = bw + 0.8 * s
+  for (const [d0, d1, rows] of [
+    [-20, -4, 4],
+    [11, 52, 3],
   ])
-    for (let d = d0; d < d1; d += 4.2) {
-      const x = TH(d, 0)[0]
-      const y = hillAt(x) + (1.4 + rt() * 2.6) * s
-      const box = poly(rect(x, y, x + 2.8 * s, y + 2.4 * s))
-      if (n++ % 3) pastel += box
-      else cream += box
-    }
-  // Coit Tower: a fluted column with its arched crown, on a low base
-  const coitBase = rect(...TB(-6.5, 29.6), ...TB(6.5, 34))
-  const coitBaseSh = rect(...TB(-6.5, 29.6), ...TB(-3.8, 34))
+    for (let r = 0; r < rows; r++)
+      for (
+        let x = TH(d0, 0)[0] + ((r % 2) * step) / 2;
+        x < TH(d1, 0)[0];
+        x += step
+      ) {
+        const y =
+          Math.max(hillAt(x), hillAt(x + bw)) +
+          (1.1 + r * (bh / s + 1.3) + rt() * 0.8) * s
+        const gap = 0.5 * s
+        if (
+          y + bh < hy - 1.5 * s &&
+          rt() < 0.85 &&
+          !placed.some(
+            ([px, py]) =>
+              Math.abs(px - x) < bw + gap && Math.abs(py - y) < bh + gap,
+          )
+        ) {
+          placed.push([x, y])
+          houseFill[n++ % 3] += poly(rect(x, y, x + bw, y + bh))
+          if (rt() < 0.4) houseLit.push([x + 0.5 * bw, y + 0.35 * bh])
+        }
+      }
+  // Coit Tower on the crown: a fluted column with its arched top, on a low
+  // base (TB: its drawing's units, a little smaller, standing on the crown)
+  const ct = TH(3, 0)[0]
+  const cb = 39.6
+  const TB = (dx, h) => [ct + dx * 0.78 * s, Y(cb + (h - 29.6) * 0.75)]
+  const coitBase = rect(...TB(-4.6, 29.6), ...TB(4.6, 34))
+  const coitBaseSh = rect(...TB(-4.6, 29.6), ...TB(-2.6, 34))
   const coit = [
     TB(-3, 33.8),
     TB(3, 33.8),
@@ -777,6 +1090,7 @@ export const Backdrop = memo(function Backdrop({
       let floors = 3.4
       let crown = null
       let mast = null
+      let lattice = null
       if (kind === 'box' || kind === 'mast') {
         sil = rect(...T(-hw, -2), ...T(hw, top))
         sh = rect(...T(-hw, -2), ...T(-hw + w * 0.32, top))
@@ -830,10 +1144,22 @@ export const Backdrop = memo(function Backdrop({
           L.push(T(-half(h), h))
           S.push(T(-half(h) * 0.3, h))
         }
-        sil = [...R, ...L.slice().reverse()]
-        sh = [...L, ...S.reverse()]
-        crown = top * 0.8
+        sil = R.concat(L.slice().reverse())
+        sh = L.concat(S.reverse())
+        crown = top * 0.86
         floors = 0
+        // the crown's open lattice: slits up through the lit crown, carrying
+        // on from the fins below (cut out of the night's white, even-odd)
+        lattice = [-0.5, -0.17, 0.17, 0.5].map((g) => {
+          const a = []
+          const b = []
+          for (let i = 0; i <= 10; i++) {
+            const h = lerp(crown + 1.6, top - 3, i / 10)
+            a.push(T(half(h) * (g - 0.07), h))
+            b.push(T(half(h) * (g + 0.07), h))
+          }
+          return a.concat(b.reverse())
+        })
       } else {
         // the Transamerica Pyramid, corner-on: its left face in shadow, the
         // two "wings" (lift shafts) standing out of its flanks, and the spire
@@ -853,7 +1179,20 @@ export const Backdrop = memo(function Backdrop({
         sh = [...flank(-1), T(0, top), T(0.4, roof), T(1, -2)]
         floors = 2.7
       }
-      towers.push({ v, w, top, kind, tone, sil, sh, floors, crown, mast, T })
+      towers.push({
+        v,
+        w,
+        top,
+        kind,
+        tone,
+        sil,
+        sh,
+        floors,
+        crown,
+        mast,
+        lattice,
+        T,
+      })
     }
 
   // everything on the right, back to front, for the ink and window culls
@@ -863,8 +1202,8 @@ export const Backdrop = memo(function Backdrop({
     ...towers.filter((o) => o.tone === 'stone').map((o) => o.sil),
     coitBase,
     coit,
-  ]
-  const nearer = (P) => stack.slice(stack.indexOf(P) + 1)
+  ].map(boxed)
+  const nearer = (P) => stack.slice(stack.findIndex((b) => b.P === P) + 1)
 
   const fillLit = { city: '', glass: '', stone: '' }
   const fillSh = { city: '', glass: '', stone: '' }
@@ -873,6 +1212,7 @@ export const Backdrop = memo(function Backdrop({
   let lights = ''
   let white = ''
   let glow = ''
+  let halo = ''
   let red = ''
   const rl = rng(53)
   towers.forEach((o, i) => {
@@ -880,6 +1220,7 @@ export const Backdrop = memo(function Backdrop({
     fillSh[o.tone] += poly(o.sh)
     const fr = nearer(o.sil)
     cityInk += inkPoly(o.sil, fr, {
+      buried,
       w: iw(o.tone === 'stone' ? 1.3 : 1.1),
       min: 0.35,
       seed: 100 + i * 13,
@@ -895,64 +1236,99 @@ export const Backdrop = memo(function Backdrop({
     const xs = o.sil.map((p) => p[0])
     const lo = Math.min(...xs)
     const hi = Math.max(...xs)
-    const inT = (x, y) => inside(o.sil, x, y)
+    // a row of the tower that is all deep inside one house can't be seen
+    const behind = near(mask, o.sil)
+    const rowHidden = (y) =>
+      behind.some(
+        (m) => y > m.y0 && y < m.y1 && m.depth(lo, y) > 1 && m.depth(hi, y) > 1,
+      )
     if (o.floors) {
       // floor lines across the faces
       for (let h = o.top - 4; h > 6; h -= o.floors) {
         const y = Y(h)
+        if (rowHidden(y)) continue
+        const inT = rowOf(o.sil, y)
         let a = null
         let b = null
         for (let x = lo; x <= hi; x += 0.5)
-          if (inT(x, y)) {
+          if (inT(x)) {
             if (a == null) a = x
             b = x
           }
         if (a == null || b - a < 1.5) continue
-        floorLines += segRuns([a + 0.6, y], [b - 0.6, y], fr, hidden)
+        floorLines += segRuns([a + 0.6, y], [b - 0.6, y], fr, mask)
       }
     } else {
       // Salesforce: vertical fins up to the open crown, which glows at night
       for (let d = -0.8; d <= 0.81; d += 0.2) {
         const a = o.T(d * o.w * 0.4, 8)
         const b = o.T(d * o.w * 0.33, o.top * 0.86)
-        floorLines += segRuns(a, b, fr, hidden)
+        floorLines += segRuns(a, b, fr, mask)
       }
       const c = Y(o.crown)
+      const inT = rowOf(o.sil, c)
       let a = lo
       let b = hi
       for (let x = lo; x <= hi; x += 0.5)
-        if (inT(x, c)) {
+        if (inT(x)) {
           a = Math.max(a, x)
           break
         }
       for (let x = hi; x >= lo; x -= 0.5)
-        if (inT(x, c)) {
+        if (inT(x)) {
           b = Math.min(b, x)
           break
         }
       floorLines += segRuns([a, c], [b, c], fr, null)
-      white += poly(o.sil.filter((p) => p[1] <= c + 0.5))
-      const g = o.T(0, o.top - 8)
-      glow += circle(g[0], g[1], 10 * s)
+      // the lit crown, its lattice cut out, in a cool halo of its own shape
+      const cap = o.sil.filter((p) => p[1] <= c + 0.5)
+      white += poly(cap) + o.lattice.map(poly).join('')
+      // (wider and taller than the crown, most of all round its middle, and
+      // closing in on the shaft at the crown's foot)
+      const gx = o.T(0, 0)[0]
+      halo += poly(
+        cap.map(([x, y]) => {
+          const u = clamp((c - y) / (c - Y(o.top)), 0, 1)
+          return [
+            gx + (x - gx) * (1.12 + 0.9 * u * (1 - u)),
+            c - (c - y) * 1.22,
+          ]
+        }),
+      )
       red += circle(...o.T(0, o.top + 1.2), iw(1.2))
     }
     if (o.kind === 'ta') red += circle(...o.T(0, o.top + 1), iw(1.1))
     if (o.mast) red += circle(...o.mast[1], iw(1))
     // window lights: a loose grid, about a third of them on
-    for (let h = o.top - 5; h > 6; h -= 3.4) {
+    const cut = near(fr, o.sil).concat(near(mask, o.sil))
+    for (let h = (o.crown || o.top) - 5; h > 6; h -= 3.4) {
+      const y = Y(h)
+      if (rowHidden(y)) {
+        // (the same dice are thrown, so the lit windows stay put)
+        for (let x = lo + 1.2 * s; x < hi - 1.2 * s; x += 2.3 * s) rl()
+        continue
+      }
+      const inT = rowOf(o.sil, y)
+      const under = rowCovers(cut, y)
       for (let x = lo + 1.2 * s; x < hi - 1.2 * s; x += 2.3 * s) {
-        const y = Y(h)
-        if (rl() > 0.36 || !inT(x, y) || hidden(x, y) || under(fr, x, y))
-          continue
+        if (rl() > 0.36 || !inT(x) || under(x)) continue
         lights += poly(
           rect(x, y - 0.5 * s, x + Math.max(0.9, 1.1 * s), y + 0.45 * s),
         )
       }
     }
   })
-  const stoneNear = towers.filter((o) => o.tone === 'stone').map((o) => o.sil)
+  // a lit window in some of Telegraph Hill's houses
+  const overHill = nearer(hillPoly)
+  for (const [x, y] of houseLit)
+    if (!hidden(x, y) && !covers(overHill, x, y))
+      lights += poly(rect(x - 0.6 * s, y, x + 0.6 * s, y + 1.1 * s))
+  const stoneNear = stack.filter((b) =>
+    towers.some((o) => o.tone === 'stone' && o.sil === b.P),
+  )
+  const coitNear = stack.slice(-2)
   cityInk +=
-    inkRuns(hillTop, [...stoneNear, coitBase, coit], {
+    inkRuns(hillTop, [...stoneNear, ...coitNear], {
       w: iw(1.3),
       taper: 0.06,
       head: 0.3,
@@ -960,29 +1336,39 @@ export const Backdrop = memo(function Backdrop({
       press: 0.3,
       seed: 140,
     }) +
-    inkPoly(coitBase, [coit], { w: iw(1), seed: 150 }) +
+    inkPoly(coitBase, coitNear.slice(1), { w: iw(1), seed: 150 }) +
     inkPoly(coit, [], { w: iw(1.1), seed: 160 })
   white += poly(coit)
 
-  // Alcatraz: ink, its lighthouse and a few lit windows
+  // Alcatraz: ink (the rock's tail runs in behind Telegraph Hill's foot),
+  // its lighthouse and a few lit windows
+  const hillFront = [boxed(hillPoly)]
+  const onRock = [boxed(cell), boxed(lhouse), ...hillFront]
   const alInk =
-    outline(rock, {
+    inkRuns(rock, onRock, {
       w: iw(1.2),
-      light: LIGHT,
-      min: 0.25,
-      gap: 0.7,
+      taper: 0.12,
+      head: 0.3,
+      tail: 0.3,
+      press: 0.3,
       seed: 170,
-      tipLen: 6 * s,
+    }) +
+    inkRuns([rock[rock.length - 1], rock[0]], hillFront, {
+      w: iw(0.7),
+      taper: 0.3,
+      head: 0.2,
+      tail: 0.2,
+      seed: 171,
     }) +
     inkPoly(cell, [], { w: iw(0.9), seed: 180 }) +
-    inkPoly(lhouse, [], { w: iw(0.8), seed: 190 }) +
+    inkPoly(lhouse, [boxed(cell)], { w: iw(0.8), seed: 190 }) +
     inkPoly(lantern, [], { w: iw(0.8), seed: 195 })
-  lights += circle(...lamp, iw(1.4))
-  glow += circle(...lamp, 7 * s)
-  for (const d of [-3, 0.5, 4]) {
-    const p = AB(d, 11)
-    lights += poly(rect(p[0], p[1], p[0] + Math.max(0.9, 1.1 * s), p[1] + s))
-  }
+  lights += circle(...lamp, iw(1.2 * ak))
+  glow += circle(...lamp, 4.5 * ak * s)
+  for (const d of [2.5, 6.5, 10.5])
+    lights += poly(
+      rect(cellL + d * bu, AY(11.6), cellL + (d + 0.9) * bu, AY(9.8)),
+    )
 
   // the bridge at night: floodlit towers, red lights on top, deck lights
   for (const u of [0, 1])
@@ -992,14 +1378,13 @@ export const Backdrop = memo(function Backdrop({
     }
   for (let u = -0.6; u <= 1.27; u += 0.035) {
     const [x, y] = BP(u, 0, DECK + 2.4)
-    if (hidden(x, y) || under(legs, x, y) || under(fogs.slice(0, 1), x, y))
-      continue
+    if (hidden(x, y) || covers(legs, x, y) || covers(fogFront, x, y)) continue
     lights += circle(x, y, iw(0.75 * axis(u).k + 0.2))
   }
   // lights scattered over the far hills (Sausalito, Mill Valley, the East
   // Bay), never through the fog or anything nearer
   const rh = rng(67)
-  const nearStuff = [...fogs, ...stack, rock, ...legs]
+  const nearStuff = [...fogs, ...stack, boxed(rock), ...legs]
   for (const [a, b, h0, h1, m] of [
     [-40, 70, 16, 46, 22],
     [70, 140, 12, 22, 10],
@@ -1009,10 +1394,12 @@ export const Backdrop = memo(function Backdrop({
     for (let i = 0; i < m; i++) {
       const x = X(lerp(a, b, rh()))
       const y = Y(lerp(h0, h1, rh() ** 1.6))
-      if (x < x0 || x > x1 || hidden(x, y) || under(nearStuff, x, y)) continue
+      if (x < x0 || x > x1 || hidden(x, y) || covers(nearStuff, x, y)) continue
       lights += circle(x, y, iw(0.55 + rh() * 0.4))
     }
-  // and their reflections: short warm streaks on the water
+  // and their reflections: short warm streaks on the water (not on the
+  // land standing in it)
+  const onWater = [...stack, boxed(rock)]
   let streaks = ''
   const rs = rng(71)
   for (const ux of [xb, lamp[0], X(70), X(100), X(120), X(154)])
@@ -1020,7 +1407,8 @@ export const Backdrop = memo(function Backdrop({
       const y = lerp(shoreY + 2 * s, hy - 1, (i + rs()) / 4)
       const len = (2 + rs() * 4) * s
       const x = ux + (rs() - 0.5) * 3 * s
-      if (hidden(x, y) || under(fogs.slice(0, 1), x, y)) continue
+      if (hidden(x, y) || covers(fogFront, x, y) || covers(onWater, x, y))
+        continue
       streaks += poly(
         rect(x - len / 2, y, x + len / 2, y + Math.max(0.6, 0.7 * s)),
       )
@@ -1042,8 +1430,8 @@ export const Backdrop = memo(function Backdrop({
         </g>
       )}
       {/* the bay */}
-      <path d={water} fill={BAY} />
-      <path d={reflect} fill={BAY_DEEP} />
+      <path d={water} fill={WATER} />
+      <path d={reflect} fill={WATER_DEEP} />
       <path d={glints} fill={GLINT} opacity="0.85" />
       {/* the Golden Gate Bridge */}
       <path d={bShade + deckShade} fill={BRIDGE_SH} />
@@ -1076,7 +1464,8 @@ export const Backdrop = memo(function Backdrop({
       <path d={fillSh.glass} fill={GLASS_SH} />
       <path d={poly(hillPoly)} fill={HILL} />
       <path d={hillShade} fill={HILL_SH} />
-      <path d={pastel} fill={PASTEL} />
+      <path d={houseFill[0]} fill={PASTEL} />
+      <path d={houseFill[2]} fill={BUTTER} />
       <path
         d={
           fillLit.stone +
@@ -1084,7 +1473,7 @@ export const Backdrop = memo(function Backdrop({
           poly(coit) +
           poly(cell) +
           poly(lhouse) +
-          cream
+          houseFill[1]
         }
         fill={STONE}
       />
@@ -1093,7 +1482,7 @@ export const Backdrop = memo(function Backdrop({
           fillSh.stone +
           poly(coitBaseSh) +
           poly(coitSh) +
-          poly(cellSh) +
+          cellSh +
           poly(lantern) +
           coitWin
         }
@@ -1109,7 +1498,14 @@ export const Backdrop = memo(function Backdrop({
       <path d={cityInk + alInk} fill={INK} opacity="0.85" />
       {/* night */}
       <path className="nt" d={glow} opacity="0.32" {...own(GLOW)} />
-      <path className="nt" d={white} opacity="0.72" {...own(WHITE)} />
+      <path className="nt" d={halo} opacity="0.16" {...own(HALO)} />
+      <path
+        className="nt"
+        d={white}
+        fillRule="evenodd"
+        opacity="0.72"
+        {...own(WHITE)}
+      />
       <path className="nt" d={lights} {...own(LIT)} />
       <path className="nt" d={streaks} opacity="0.7" {...own(LIT)} />
       <path className="nt" d={red} {...own(RED)} />

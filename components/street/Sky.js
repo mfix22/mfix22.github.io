@@ -6,7 +6,7 @@ import {
   cumulusLumps,
   cumulusOutline,
 } from './cloudPath'
-import { Backdrop } from './Backdrop'
+import { Backdrop, backdropScale } from './Backdrop'
 import { HOUSE_CSS, roofOutline } from './House'
 import {
   LIGHT,
@@ -364,8 +364,9 @@ function clearOfIntro(hero, introBox, sun, W, yMax, perch) {
 
 // A small cloudlet high up between the intro and the hero on very wide
 // screens, when the intro leaves room, narrowed or nudged left as needed to
-// keep clear of both. (The far ones that used to sit low over the ridge are
-// gone: the fog banks over the bay, Backdrop.js, have that spot now.)
+// keep clear of both. (Nothing sits low over the horizon: that band is San
+// Francisco across the bay, with Karl the Fog over the headlands, all in
+// Backdrop.js.)
 function farSlots(layout, introBox, hero) {
   const { W } = layout
   const extra = {
@@ -817,9 +818,11 @@ export const Sky = memo(function Sky({ layout, introBox = null }) {
 
       <Backdrop
         layout={layout}
-        cloudY={clouds[0].y}
-        cloudL={clouds[0].x + CUMULUS_BOX.left * clouds[0].s}
-        cloudR={clouds[0].x + CUMULUS_BOX.right * clouds[0].s}
+        scale={backdropScale(layout, {
+          y: clouds[0].y,
+          left: clouds[0].x + CUMULUS_BOX.left * clouds[0].s,
+          right: clouds[0].x + CUMULUS_BOX.right * clouds[0].s,
+        })}
       />
 
       {clouds.map((c) => (
