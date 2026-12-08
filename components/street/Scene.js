@@ -96,15 +96,20 @@ function streetShadows(layout) {
 // Drawing the whole street (all the brush ink) in one render is one long
 // task, so the scene mounts in passes, one task each: an empty picture (so
 // the street's own first render stays light), the sky and the ground, the
-// shadows and Mike, the houses, then the trees, poles and street clutter. It
-// stays hidden (data-pending, its fade-in held) until the last pass, so it
-// still appears all at once. (The scene is client-only: it mounts after the
-// street has measured the window, never on the server.)
+// shadows and Mike, the far houses, the near houses (the two pairs nearest
+// the camera carry most of the detail), then the trees, poles and street
+// clutter. It stays hidden (data-pending, its fade-in held) until the last
+// pass, so it still appears all at once, and tells the street (onDrawn) once
+// it has. (The scene is client-only: it mounts after the street has measured
+// the window, never on the server.)
 const SKY = 1
 const MIKE = 2
-const HOUSES = 3
-const REST = 4
-const stageOf = (kind) => (kind === 'house' ? HOUSES : REST)
+const FAR_HOUSES = 3
+const NEAR_HOUSES = 4
+const REST = 5
+const NEAR = 2 // houses with index < NEAR are "near"
+const stageOf = (kind, item) =>
+  kind === 'house' ? (item.index < NEAR ? NEAR_HOUSES : FAR_HOUSES) : REST
 
 // The night grade (night.js nightSheet) is scoped to this class.
 const SCOPE = 'st-scene'
@@ -152,13 +157,18 @@ export function Scene({
   sip = false,
   onMike,
   night = false,
+  onDrawn,
 }) {
   const [stage, setStage] = useState(0)
+  const drawn = stage >= REST
   useEffect(() => {
-    if (stage >= REST) return undefined
+    if (drawn) return undefined
     const id = setTimeout(() => setStage((n) => n + 1), 0)
     return () => clearTimeout(id)
-  }, [stage])
+  }, [stage, drawn])
+  useEffect(() => {
+    if (drawn && onDrawn) onDrawn()
+  }, [drawn, onDrawn])
   const items = useMemo(() => depthSorted(layout), [layout])
   const cast = stage >= MIKE
   const shadows = useMemo(
@@ -184,7 +194,7 @@ export function Scene({
 
   const pools = useMemo(() => (cast ? lampPools(layout) : null), [layout, cast])
   const svg = useRef(null)
-  useNightSheet(svg, stage >= REST, night, layout)
+  useNightSheet(svg, drawn, night, layout)
 
   return (
     <svg
@@ -194,7 +204,7 @@ export function Scene({
       preserveAspectRatio="xMidYMax slice"
       aria-hidden="true"
       focusable="false"
-      data-pending={stage < REST ? '' : undefined}
+      data-pending={drawn ? undefined : ''}
     >
       {stage >= SKY && <Sky layout={layout} introBox={introBox} />}
       {stage >= SKY && <Road layout={layout} />}
@@ -233,7 +243,7 @@ export function Scene({
       )}
 
       {items.map(({ kind, item }) => {
-        if (stageOf(kind) > stage) return null
+        if (stageOf(kind, item) > stage) return null
         if (kind === 'house') {
           const interactive = item.section != null
           return (
@@ -262,7 +272,7 @@ export function Scene({
         return null
       })}
 
-      {stage >= REST && <Extras layout={layout} />}
+      {drawn && <Extras layout={layout} />}
 
       {stage >= MIKE && (
         <g onClick={onMike} style={{ cursor: 'pointer' }}>

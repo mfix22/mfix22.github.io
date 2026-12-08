@@ -549,9 +549,12 @@ export function Street({ markdoc }) {
 
   // A one-time, gentle hint that the houses open: each sign gives a little
   // wag while its house lights up. First visit only; skipped for reduced motion.
-  const ready = scale != null
+  // It waits for the scene to finish drawing (its passes can take a moment
+  // on a slow phone), so the houses are there to light up.
+  const [drawn, setDrawn] = useState(false)
+  const onDrawn = useCallback(() => setDrawn(true), [])
   useEffect(() => {
-    if (!ready || !interactiveHouses.length) return undefined
+    if (!drawn || !interactiveHouses.length) return undefined
     let seen = false
     try {
       seen = !!window.localStorage.getItem(HINT_KEY)
@@ -596,7 +599,7 @@ export function Street({ markdoc }) {
       stopHint()
     }
     // (interactiveHouses only changes on resize, which ends the hint anyway)
-  }, [ready, interactiveHouses, stopHint])
+  }, [drawn, interactiveHouses, stopHint])
 
   // Crossing the yard-sign / signpost breakpoint swaps every section control
   // for a new one. Nothing is hovered any more, and if one of them had focus,
@@ -737,6 +740,7 @@ export function Street({ markdoc }) {
           sip={act === 'sip'}
           onMike={onMike}
           night={night}
+          onDrawn={onDrawn}
         />
       ) : null}
 
