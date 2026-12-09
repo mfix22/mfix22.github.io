@@ -26,15 +26,13 @@ import {
 // bay, and over the water sit the Marin Headlands with Mount Tamalpais behind
 // them, the Golden Gate Bridge on the left with Karl the Fog pouring in over
 // the headlands and lying on the water under it, Alcatraz straight ahead,
-// Telegraph Hill with Coit Tower just right of it, and on the right the
-// downtown towers (the Transamerica Pyramid, Salesforce Tower and friends).
+// and on the right the downtown towers (the Transamerica Pyramid, Salesforce Tower and friends).
 //
 // The two rows of Victorians hide everything below their rooflines, so all
 // of it is composed for the V of sky between them (plus the little window
 // down to the water past the last houses): the bridge in the left arm, the
-// city in the right arm, Mount Tam in the middle, and Alcatraz and Telegraph
-// Hill side by side at the very end of the street, where the V is open down
-// to the water. Positions are in "desktop units" round the vanishing
+// city in the right arm, Mount Tam in the middle, and Alcatraz at the very
+// end of the street, where the V is open down to the water. Positions are in "desktop units" round the vanishing
 // point and scale with the street's own perspective: sideways like the house
 // fronts (f × lat), up like their cornices (f × (cornice − camera height)),
 // so the landmarks stay inside the V on every screen. Where the hero cloud
@@ -87,14 +85,8 @@ const FOG_SHADE = mix(CLOUD_SHADE, HAZE, 0.3)
 const FOG_X = 1.9 // how much wider than tall the fog's lumps are
 const ROCK = '#b39b79' // Alcatraz
 const ROCK_SH = shadowOf(ROCK, 0.36)
-const HILL = '#9aa877' // Telegraph Hill, greener and nearer than Marin
-const HILL_SH = shadowOf(HILL, 0.32)
-const PARK = '#7f9a52' // Pioneer Park's trees on the crown
-const PARK_SH = shadowOf(PARK, 0.38)
-const WINDOW = '#5f7378' // the houses' windows by day
-const PASTEL = '#e9b3a4' // the little houses on Telegraph Hill (and cream)
-const BUTTER = '#e9cf8c'
-const STONE = '#f3ebd7' // the Pyramid, Salesforce Tower, Coit, the cellhouse
+const PASTEL = '#e9b3a4' // Sausalito's little houses (and cream)
+const STONE = '#f3ebd7' // the Pyramid, Salesforce Tower, the cellhouse
 const STONE_SH = shadowOf(STONE, 0.36)
 const CITY = '#c9bea4' // the farther towers, in warm stone
 const CITY_SH = shadowOf(CITY, 0.42)
@@ -105,7 +97,7 @@ const GLASS_SH = shadowOf(GLASS, 0.4)
 const LIT = '#ffd88a' // windows, the deck lights, the hills, the lighthouse
 const GLOW = '#ffe0a0' // soft halos round the brightest lights
 const HALO = '#b9c8f0' // the cool halo round Salesforce Tower's crown
-const WHITE = '#f3efff' // Salesforce Tower's crown and floodlit Coit Tower
+const WHITE = '#f3efff' // Salesforce Tower's crown
 const RED = '#ff5b4a' // aviation lights
 const FLOOD = '#e8774e' // the bridge's floodlit towers
 const own = (fill) => ({ style: { fill } })
@@ -592,7 +584,7 @@ export const Backdrop = memo(function Backdrop({
   const x1 = W + 8
   // 0 on phones and portrait tablets, 1 from landscape tablets up: where the
   // V is narrow (and its far street lamps hang right over the middle of it)
-  // Alcatraz and Telegraph Hill close in to the left of them
+  // Alcatraz closes in to the left of them
   const roomy = clamp((t - 0.15) / 0.5, 0, 1)
   const wide = Math.max(1400, (W / 2 / (sx * lean)) * 1.1)
 
@@ -1261,223 +1253,6 @@ export const Backdrop = memo(function Backdrop({
   const lantern = rect(lhx - 1.2 * bu, AY(20), lhx + 1.2 * bu, AY(22.8))
   const lamp = [lhx, AY(21.4)]
 
-  // ---------------------------------------------- Telegraph Hill and Coit
-  // Just right of Alcatraz, where the end of the V is open, well clear of
-  // downtown, and high enough that its wooded crown with Coit Tower on top
-  // and the houses on its near slope stand over the right row's trees and
-  // cornices (and left of its far street lamps) at every size.
-  const tx = X(lerp(10, 18, roomy))
-  const TH = (dx, h) => [tx + dx * sx * lerp(0.85, 1, roomy), Y(h)]
-  const hillTop = spline(
-    [
-      [-22, -1],
-      [-18, 11.5],
-      [-14, 22],
-      [-10, 30.5],
-      [-6, 36.5],
-      [-2, 40.3],
-      [3, 42],
-      [8, 41.3],
-      [13, 38.7],
-      [19, 34.4],
-      [26, 28.6],
-      [34, 22.2],
-      [44, 15.2],
-      [56, 8.2],
-      [68, 3],
-      [80, -1],
-    ].map(([d, h]) => TH(d, h)),
-    { step: 2 },
-  )
-  const hillPoly = hillTop.concat([TH(80, -3), TH(-22, -3)])
-  const hillAt = (x) => {
-    for (let i = 1; i < hillTop.length; i++)
-      if (hillTop[i][0] >= x) {
-        const [a, ya] = hillTop[i - 1]
-        const [b, yb] = hillTop[i]
-        return lerp(ya, yb, (x - a) / (b - a || 1))
-      }
-    return hy
-  }
-  // its left flank in shadow
-  const flankEnd = hillTop.findIndex((p) => p[0] >= TH(0, 0)[0])
-  const hillShade = poly([
-    ...hillTop.slice(0, flankEnd + 1),
-    TH(-3, 28),
-    TH(-9, 11),
-    TH(-15, -2),
-  ])
-  const rt = rng(41)
-  // Pioneer Park: a cap of trees over the crown, round Coit Tower's foot,
-  // each clump a shadowed mass with a sunlit top (TU: the hill's units)
-  const TU = sx * lerp(0.85, 1, roomy)
-  const canopy = []
-  for (const [d0, d1, dh, r0] of [
-    [-13, 24, 0.6, 2.2],
-    [-10, 20, -2.6, 2],
-    [-6, 15, -5.4, 1.7],
-  ])
-    for (let d = d0; d < d1; d += 1.5 + rt() * 1.3) {
-      const [x, y] = TH(d, 0)
-      const r = (r0 + rt() * 1.1) * s
-      canopy.push([x, hillAt(x) - dh * s + (rt() - 0.3) * s, r])
-    }
-  const crown = canopy.slice()
-  // a few street trees and gardens down the slopes, between the houses
-  for (let i = 0; i < 9; i++) {
-    const [x] = TH(i < 4 ? lerp(-18, -8, rt()) : lerp(24, 60, rt()), 0)
-    canopy.push([x, hillAt(x) + (4 + rt() * 9) * s, (0.9 + rt() * 0.7) * s])
-  }
-  let treeSh = ''
-  let treeLit = ''
-  for (const [x, y, r] of canopy) {
-    treeSh += circle(x, y, r)
-    treeLit += circle(x + r * 0.28, y - r * 0.3, r * 0.62)
-  }
-  // the hill's skyline: the crown's trees, the bare slopes either side
-  const canopyTop = (x) => {
-    let y = Infinity
-    for (const [cx, cy, r] of canopy) {
-      const dx = x - cx
-      if (Math.abs(dx) < r) y = Math.min(y, cy - Math.sqrt(r * r - dx * dx))
-    }
-    return y
-  }
-  // the lowest the crown's trees reach at x (the houses start under them)
-  const crownFoot = (x) => {
-    let y = -Infinity
-    for (const [cx, cy, r] of crown) {
-      const dx = x - cx
-      if (Math.abs(dx) < r) y = Math.max(y, cy + Math.sqrt(r * r - dx * dx))
-    }
-    return y
-  }
-  const skyline = []
-  for (let x = hillTop[0][0]; x <= hillTop[hillTop.length - 1][0]; x += 1)
-    skyline.push([x, Math.min(hillAt(x), canopyTop(x))])
-  // houses packed down the slopes in terraces, flat-roofed and pastel, each
-  // row standing in front of the one above it: a sunlit face, a shadowed
-  // side, a parapet and a window or two
-  const HOUSES = [STONE, PASTEL, BUTTER, '#cfdccf', '#eed9c0']
-  const houseFill = HOUSES.map(() => '')
-  let houseSh = ''
-  let houseWin = ''
-  const houseLit = []
-  const hx0 = TH(-22, 0)[0]
-  const hx1 = TH(72, 0)[0]
-  for (let y = Y(36); y < hy - 3 * s; y += 2.3 * s) {
-    let x = hx0 + rt() * 2 * s
-    while (x < hx1) {
-      const bw = (2.8 + rt() * 1.8) * s
-      const bh = (2.5 + rt() * 1.2) * s
-      const top = y + (rt() - 0.5) * 0.8 * s
-      const clear =
-        top > Math.max(hillAt(x), hillAt(x + bw)) + 1.2 * s &&
-        top > crownFoot(x) - 0.8 * s &&
-        top > crownFoot(x + bw / 2) - 0.8 * s &&
-        top > crownFoot(x + bw) - 0.8 * s
-      if (clear && rt() < 0.72) {
-        const k = Math.floor(rt() * HOUSES.length)
-        houseFill[k] += poly(rect(x, top, x + bw, top + bh))
-        // the shadowed side toward the Gate, the parapet's shadow line
-        houseSh +=
-          poly(rect(x, top, x + bw * 0.26, top + bh)) +
-          poly(rect(x, top + 0.45 * s, x + bw, top + 0.75 * s))
-        const nw = bw > 3.6 * s ? 2 : 1
-        for (let w = 0; w < nw; w++) {
-          const wx = x + bw * (nw === 1 ? 0.52 : 0.4 + w * 0.3)
-          houseWin += poly(rect(wx, top + 1.2 * s, wx + 0.65 * s, top + 2 * s))
-          if (rt() < 0.3) houseLit.push([wx + 0.3 * s, top + 1.2 * s])
-        }
-        x += bw + (0.1 + rt() * 0.4) * s
-      } else x += (1 + rt() * 2) * s
-    }
-  }
-  // Coit Tower on the crown: a fluted concrete column on its low base, the
-  // arched windows of the gallery near the top, then the cornice and the
-  // crown's lip (TB: its drawing's units, standing on the crown)
-  const ct = TH(3, 0)[0]
-  const cb = 39.6
-  const TB = (dx, h) => [ct + dx * 0.78 * s, Y(cb + (h - 29.6) * 0.75)]
-  const coitBase = [
-    TB(-6.2, 29.6),
-    TB(6.2, 29.6),
-    TB(6.2, 32.6),
-    TB(4.4, 32.6),
-    TB(4.4, 34.8),
-    TB(-4.4, 34.8),
-    TB(-4.4, 32.6),
-    TB(-6.2, 32.6),
-  ]
-  const coitBaseSh = [
-    TB(-6.2, 29.6),
-    TB(-3.6, 29.6),
-    TB(-3.6, 32.6),
-    TB(-2.4, 32.6),
-    TB(-2.4, 34.8),
-    TB(-4.4, 34.8),
-    TB(-4.4, 32.6),
-    TB(-6.2, 32.6),
-  ]
-  const half = (h) => lerp(2.9, 2.55, (h - 34.8) / (61.5 - 34.8))
-  const coit = [
-    TB(-2.9, 34.6),
-    TB(2.9, 34.6),
-    TB(2.55, 61.5),
-    TB(2.95, 61.5),
-    TB(2.95, 65.6),
-    TB(3.5, 65.6),
-    TB(3.5, 66.8),
-    TB(2.8, 66.8),
-    TB(2.8, 68.6),
-    TB(3.1, 68.6),
-    TB(3.1, 69.4),
-    TB(-3.1, 69.4),
-    TB(-3.1, 68.6),
-    TB(-2.8, 68.6),
-    TB(-2.8, 66.8),
-    TB(-3.5, 66.8),
-    TB(-3.5, 65.6),
-    TB(-2.95, 65.6),
-    TB(-2.95, 61.5),
-    TB(-2.55, 61.5),
-  ]
-  // the shadowed side: the round shaft turns away from the sun on the left
-  const coitSh = [
-    TB(-2.9, 34.6),
-    TB(-1.1, 34.6),
-    TB(-1, 61.5),
-    TB(-1.1, 61.5),
-    TB(-1.1, 69.4),
-    TB(-3.1, 69.4),
-    TB(-3.1, 68.6),
-    TB(-2.8, 68.6),
-    TB(-2.8, 66.8),
-    TB(-3.5, 66.8),
-    TB(-3.5, 65.6),
-    TB(-2.95, 65.6),
-    TB(-2.95, 61.5),
-    TB(-2.55, 61.5),
-  ]
-  // fluting up the shaft, the cornice's shadow, and the gallery's arches
-  let coitWin = ''
-  for (const g of [-0.55, -0.1, 0.3, 0.65])
-    coitWin += poly([
-      TB(g * half(35) - 0.14, 35.4),
-      TB(g * half(35) + 0.14, 35.4),
-      TB(g * half(61) + 0.14, 60.8),
-      TB(g * half(61) - 0.14, 60.8),
-    ])
-  coitWin += poly(rect(...TB(-3.5, 65.3), ...TB(3.5, 65.6)))
-  for (const d of [-1.85, -0.6, 0.6, 1.85]) {
-    const arch = [TB(d - 0.42, 62.2), TB(d + 0.42, 62.2)]
-    for (let i = 0; i <= 6; i++) {
-      const t = (i / 6) * Math.PI
-      arch.push(TB(d + 0.42 * Math.cos(t), 64 + 0.55 * Math.sin(t)))
-    }
-    coitWin += poly(arch)
-  }
-
   // ------------------------------------------------------------ downtown
   // [x, base width, top, kind]: the farther stone towers, the glass ones in
   // front of them, then the Pyramid and Salesforce Tower in front of all
@@ -1621,10 +1396,7 @@ export const Backdrop = memo(function Backdrop({
   // everything on the right, back to front, for the ink and window culls
   const stack = [
     ...towers.filter((o) => o.tone !== 'stone').map((o) => o.sil),
-    hillPoly,
     ...towers.filter((o) => o.tone === 'stone').map((o) => o.sil),
-    coitBase,
-    coit,
   ].map(boxed)
   const nearer = (P) => stack.slice(stack.findIndex((b) => b.P === P) + 1)
 
@@ -1741,33 +1513,8 @@ export const Backdrop = memo(function Backdrop({
       }
     }
   })
-  // a lit window in some of Telegraph Hill's houses
-  const overHill = nearer(hillPoly)
-  for (const [x, y] of houseLit)
-    if (!hidden(x, y) && !covers(overHill, x, y))
-      lights += poly(rect(x - 0.6 * s, y, x + 0.6 * s, y + 1.1 * s))
-  const stoneNear = stack.filter((b) =>
-    towers.some((o) => o.tone === 'stone' && o.sil === b.P),
-  )
-  const coitNear = stack.slice(-2)
-  cityInk +=
-    inkRuns(skyline, [...stoneNear, ...coitNear], {
-      w: iw(1),
-      taper: 0.06,
-      head: 0.3,
-      tail: 0.3,
-      press: 0.3,
-      seed: 140,
-    }) +
-    inkPoly(coitBase, coitNear.slice(1), { w: iw(1), seed: 150 }) +
-    inkPoly(coit, [], { w: iw(1.1), seed: 160 })
-  // (floodlit, with the gallery's arches and the fluting left dark)
-  white += poly(coit) + coitWin
-
-  // Alcatraz: ink (the rock's tail runs in behind Telegraph Hill's foot),
-  // its lighthouse and a few lit windows
-  const hillFront = [boxed(hillPoly)]
-  const onRock = [boxed(cell), boxed(lhouse), ...hillFront]
+  // Alcatraz: ink, its lighthouse and a few lit windows
+  const onRock = [boxed(cell), boxed(lhouse)]
   const alInk =
     inkRuns(rock, onRock, {
       w: iw(1.2),
@@ -1777,7 +1524,7 @@ export const Backdrop = memo(function Backdrop({
       press: 0.3,
       seed: 170,
     }) +
-    inkRuns([rock[rock.length - 1], rock[0]], hillFront, {
+    inkRuns([rock[rock.length - 1], rock[0]], [], {
       w: iw(0.7),
       taper: 0.3,
       head: 0.2,
@@ -1808,13 +1555,7 @@ export const Backdrop = memo(function Backdrop({
   // lights scattered over the far hills (Sausalito, Mill Valley, the East
   // Bay), never through the fog or anything nearer
   const rh = rng(67)
-  const nearStuff = [
-    ...fogs,
-    ...stack,
-    boxed(skyline.concat([TH(80, -3), TH(-22, -3)])),
-    boxed(rock),
-    ...legs,
-  ]
+  const nearStuff = [...fogs, ...stack, boxed(rock), ...legs]
   for (const [a, b, h0, h1, m] of [
     [-40, 70, 16, 46, 22],
     [70, 140, 12, 22, 10],
@@ -1902,43 +1643,13 @@ export const Backdrop = memo(function Backdrop({
       {/* Alcatraz */}
       <path d={poly(rock)} fill={ROCK} />
       <path d={rockSh} fill={ROCK_SH} />
-      {/* downtown, Telegraph Hill and Coit Tower */}
+      {/* downtown */}
       <path d={fillLit.city} fill={CITY} />
       <path d={fillSh.city} fill={CITY_SH} />
       <path d={fillLit.glass} fill={GLASS} />
       <path d={fillSh.glass} fill={GLASS_SH} />
-      <path d={poly(hillPoly)} fill={HILL} />
-      <path d={hillShade} fill={HILL_SH} />
-      {HOUSES.map((c, i) => (
-        <path key={c} d={houseFill[i]} fill={c} />
-      ))}
-      <path d={houseSh} fill={STONE_SH} opacity="0.6" />
-      <path d={houseWin} fill={WINDOW} />
-      {/* (the houses on the flank away from the sun are in its shade) */}
-      <path d={hillShade} fill={HILL_SH} opacity="0.4" />
-      <path d={treeSh} fill={PARK_SH} />
-      <path d={treeLit} fill={PARK} />
-      <path
-        d={
-          fillLit.stone +
-          poly(coitBase) +
-          poly(coit) +
-          poly(cell) +
-          poly(lhouse)
-        }
-        fill={STONE}
-      />
-      <path
-        d={
-          fillSh.stone +
-          poly(coitBaseSh) +
-          poly(coitSh) +
-          cellSh +
-          poly(lantern) +
-          coitWin
-        }
-        fill={STONE_SH}
-      />
+      <path d={fillLit.stone + poly(cell) + poly(lhouse)} fill={STONE} />
+      <path d={fillSh.stone + cellSh + poly(lantern)} fill={STONE_SH} />
       <path
         d={floorLines}
         fill="none"
