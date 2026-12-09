@@ -43,8 +43,8 @@ import { serviceDropPoint } from './House'
 // Street furniture drawn into the SVG scene: the wooden utility poles that
 // stand where the street lamps used to (Lamp), and everything Extras draws
 // over the depth-sorted houses and trees: the power lines (ONE path for the
-// whole street) with a pair of sneakers slung over the service drop and a
-// few birds perched on a wire, wheelie bins, a utility cabinet with a "bb"
+// whole street) with a pair of sneakers slung over the service drop, wheelie
+// bins, a utility cabinet with a "bb"
 // tag, a crushed can, the hydrant and its cat on the right-hand curb, and the
 // little flock gliding across the sky. All of it is brush ink: filled,
 // light-aware strokes (ink.js), one hard shadow tone per surface and spot
@@ -475,9 +475,9 @@ function serviceDrop(layout) {
 
 /**
  * Power lines for the whole street as ONE path of thin tapered strokes:
- * three sagging wires per side through all of that side's poles and on out
- * of the frame toward the camera (thickening as they come near), plus the
- * service drop across the street.
+ * three sagging wires per side through all of that side's poles, ending at
+ * the nearest pole (no spans run on out of frame over the sky, which kept
+ * the hero busy), plus the service drop across the street.
  */
 function wirePath(layout, drop) {
   const P = layout.project
@@ -488,18 +488,6 @@ function wirePath(layout, drop) {
       .sort((a, b) => a.z - b.z)
     if (!ps.length) continue
     for (let k = 0; k < 3; k++) {
-      // toward the camera: from the nearest pole to an imaginary one behind us
-      const near = taps(ps[0])[k]
-      const toward = spanPts(P, [near[0], near[1], near[2] - 16], near, 0.9)
-      if (toward.length > 1)
-        d += brush(toward, {
-          w: 2.3,
-          taper: 1,
-          head: 1,
-          tail: 0.55,
-          press: 0.08,
-          seed: 11 + k,
-        })
       for (let i = 0; i + 1 < ps.length; i++) {
         const pts = spanPts(P, taps(ps[i])[k], taps(ps[i + 1])[k], 0.55)
         const w = Math.min(1.6, Math.max(0.5, 18 / ps[i].z))
@@ -529,41 +517,6 @@ function onSpan([a, b, sag], t) {
     a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
     a[2] + (b[2] - a[2]) * t,
   ]
-}
-
-// Little birds perched along a wire: ink silhouettes (body, head, tail, a
-// beak), facing either way, sitting on the line at screen point (x, y).
-function perched(x, y, k, face, seed) {
-  const r = rng(seed)
-  const T = ([u, v]) => [x + u * k * face, y + v * k]
-  const body = spline(
-    [
-      [-0.55, -0.42],
-      [-0.1, -0.78],
-      [0.32, -0.92],
-      [0.52, -0.7],
-      [0.38, -0.28],
-      [0, -0.1],
-      [-0.5, -0.3],
-    ],
-    { closed: true, step: 0.08 },
-  ).map(T)
-  const tail = [
-    [-0.45, -0.42],
-    [-1.05, -0.08 - r() * 0.2],
-    [-0.98, 0.06],
-    [-0.3, -0.25],
-  ].map(T)
-  const beak = [
-    [0.5, -0.82],
-    [0.78, -0.74],
-    [0.5, -0.68],
-  ].map(T)
-  // legs down to the wire
-  const legs =
-    brush([T([0.02, -0.15]), T([0.0, 0.02])], { w: k * 0.09, taper: 0.1 }) +
-    brush([T([0.16, -0.15]), T([0.18, 0.02])], { w: k * 0.09, taper: 0.1 })
-  return poly(cw(body)) + poly(cw(tail)) + poly(cw(beak)) + legs
 }
 
 // ============================================================= the flock
@@ -1634,7 +1587,7 @@ function WireSneakers({ layout, wire, t = 0.24 }) {
 
 // Everything drawn over the depth-sorted houses, trees and poles (but under
 // Mike): the clutter at the near end of the street, the power lines for the
-// whole street, the sneakers on the service drop, birds on a wire, the
+// whole street, the sneakers on the service drop, the
 // hydrant and its cat, and the flock in the open sky.
 export const Extras = memo(function Extras({ layout }) {
   if (!layout) return null
@@ -1667,25 +1620,6 @@ export const Extras = memo(function Extras({ layout }) {
     [2.3, 1.9, 0.85],
     [-1.2, 2.9, 0.7],
   ]
-
-  // birds perched on the outer right-hand wire where it swoops in toward the
-  // camera from the nearest pole, in the open sky right of that pole
-  const right = lamps.filter((l) => l.x > 0).sort((a, b) => a.z - b.z)
-  let birds = ''
-  if (right.length) {
-    const near = taps(right[0])[2]
-    const span = [[near[0], near[1], near[2] - 16], near, 0.9]
-    ;[
-      [0.78, -1, 1],
-      [0.84, 1, 2],
-      [0.91, -1, 3],
-    ].forEach(([bt, face, seed]) => {
-      const q = onSpan(span, bt)
-      const [bx, by] = P(...q)
-      const bk = layout.pxPerUnit(q[2]) * 0.3
-      if (bk > 1.2) birds += perched(bx, by, bk, face, seed)
-    })
-  }
 
   // the hydrant (and its cat) on the right-hand curb, just behind the street sign
   const [hx, hyy] = P(S.hydrant.x, 0, S.hydrant.z)
@@ -1738,7 +1672,6 @@ export const Extras = memo(function Extras({ layout }) {
           <path d={cat.ink} fill={INK} />
         </g>
         {drop && <WireSneakers layout={layout} wire={drop} t={0.24} />}
-        {birds && <path d={birds} fill={INK} />}
       </g>
     </>
   )
