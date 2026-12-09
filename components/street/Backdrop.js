@@ -53,9 +53,26 @@ const lerp = (a, b, k) => a + (b - a) * k
 // ----------------------------------------------------------------- colours
 
 const HAZE = SKY_BOTTOM
-const TAM = mix('#9cae9f', HAZE, 0.32) // Mount Tam and the East Bay hills
-const HEADLAND = '#a2b18c' // the Marin Headlands
-const HEADLAND_SH = shadowOf(HEADLAND, 0.24)
+// Mount Tam and the East Bay hills: blue-green with distance, their canyons
+// a shade darker and their redwood and oak a little darker still
+const TAM = mix('#9cae9f', HAZE, 0.32)
+const TAM_SH = shadowOf(TAM, 0.16)
+const TAM_WOOD = mix('#7f9a86', HAZE, 0.3)
+// the Marin Headlands: summer-gold grass on the ridges, coyote brush and
+// oak dark green down the folds, and bare rock where they drop to the water
+const HEADLAND = mix('#c8b97c', HAZE, 0.14)
+const HEADLAND_SH = shadowOf(HEADLAND, 0.26)
+const SCRUB = mix('#71875a', HAZE, 0.14)
+const SCRUB_SH = shadowOf(SCRUB, 0.3)
+const CLIFF = mix('#b58e66', HAZE, 0.16)
+const CLIFF_SH = shadowOf(CLIFF, 0.4)
+// the farther ridges, Fort Baker round to Sausalito and Belvedere
+const MARIN = mix('#b3b285', HAZE, 0.3)
+const MARIN_SH = shadowOf(MARIN, 0.18)
+const MARIN_WOOD = mix('#7f9068', HAZE, 0.3)
+// the bridge's concrete pylons at the anchorages
+const PYLON = mix('#c9b59c', HAZE, 0.2)
+const PYLON_SH = shadowOf(PYLON, 0.36)
 // the far water: the same colour as Road's band of bay at the street's end
 // (hazed for depth 300), so the two meet without a seam, by day and at night
 const WATER = hazed(BAY, 300)
@@ -385,6 +402,120 @@ function litPuffs(lumps, rays) {
   return lit
 }
 
+// The height of a ridge line (screen points, left to right) at x.
+function ridgeAt(top, x) {
+  if (x <= top[0][0]) return top[0][1]
+  for (let i = 1; i < top.length; i++)
+    if (top[i][0] >= x) {
+      const a = top[i - 1]
+      const b = top[i]
+      return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0] || 1)
+    }
+  return top[top.length - 1][1]
+}
+
+// What makes a far hillside read as land and not a cut-out: shade down its
+// left-facing flanks (the sun is on the right), and canyons down the fall
+// line from the ridge, each a dark wedge on its sunless side with brush and
+// trees gathered in its fold. `top` is the ridge line, `base` the y where
+// the hill meets the water (or the ground), `every` the canyons' spacing
+// and `wood` how thickly they're wooded, `s` the backdrop's scale. Only the
+// part between x0 and x1 is dressed, and nothing `hidden(x, y)` says the
+// houses cover. Returns { shade, wood, woodSh, ink }.
+function terrain(
+  top,
+  { base, s, seed, every = 16, wood = 0.6, wide = 3.5, x0, x1, hidden },
+) {
+  const r = rng(seed)
+  let shade = ''
+  let woods = ''
+  let woodSh = ''
+  let ink = ''
+  if (top.length < 3) return { shade, wood: woods, woodSh, ink }
+  // the left-facing flanks: from each summit back down to the saddle before
+  // it, a shadow that reaches down the hill with a ragged foot
+  for (let i = 1; i < top.length - 1; i++) {
+    const [px, py] = top[i]
+    if (!(py < top[i - 1][1] && py <= top[i + 1][1])) continue
+    let j = i
+    while (j > 0 && top[j - 1][1] >= top[j][1]) j--
+    if (i - j < 2 || top[j][0] > x1 || px < x0) continue
+    const flank = top.slice(j, i + 1)
+    const drop = Math.min(base - py, (px - flank[0][0]) * 1.4)
+    if (drop < 3 * s) continue
+    const foot = []
+    const n = 6
+    for (let k = n; k >= 0; k--) {
+      const u = k / n
+      const x = lerp(flank[0][0], px + drop * 0.18, u)
+      const y = Math.min(
+        base + 2,
+        lerp(ridgeAt(top, x), py + drop, 0.55 + 0.45 * Math.sin(u * Math.PI)) +
+          (r() - 0.5) * 2 * s,
+      )
+      foot.push([x, y])
+    }
+    shade += poly(flank.concat(foot))
+  }
+  // canyons down the fall line
+  const step = every * s
+  for (
+    let x = Math.max(x0, top[0][0]) + step * r();
+    x < Math.min(x1, top[top.length - 1][0]);
+    x += step * (0.6 + r() * 0.8)
+  ) {
+    const py = ridgeAt(top, x)
+    if (base - py < 7 * s) continue
+    // the ridge's fall: down to the right on a right-hand slope, and so on
+    const m = (ridgeAt(top, x + 4 * s) - ridgeAt(top, x - 4 * s)) / (8 * s)
+    const drift = clamp(m * 0.8, -1, 1) + (r() - 0.5) * 0.3
+    const y0 = py + (1.2 + r() * 2.4) * s
+    const L = (base - y0) * (0.75 + r() * 0.35)
+    const wMax = wide * s * (0.45 + r() * 0.75)
+    const cx = x
+    if (hidden(cx, y0) && hidden(cx + drift * L * 0.65, y0 + L)) continue
+    const line = []
+    const side = []
+    const N = Math.max(4, Math.round(L / (2.5 * s)))
+    for (let k = 0; k <= N; k++) {
+      const t = k / N
+      const lx =
+        cx + drift * L * (t - 0.35 * t * t) + Math.sin(t * 9 + x) * 0.5 * s
+      const ly = y0 + L * t
+      line.push([lx, ly])
+      side.push([lx + wMax * Math.pow(t, 0.45), ly - wMax * 0.3 * t])
+    }
+    shade += poly(line.concat(side.reverse()))
+    // its brush and trees, a dark ribbon down the fold that thickens lower
+    // down (in clumps, each with its shadowed underside)
+    for (let k = 1; k <= N; k++) {
+      const t = k / N
+      if (r() > wood * (0.3 + 0.7 * t)) continue
+      const [lx, ly] = line[k]
+      if (ly > base + 2 * s) break
+      const span = wMax * Math.pow(t, 0.6)
+      for (let c = 0; c < 2; c++) {
+        const rr = (0.9 + r() * 0.9 + 1.1 * t) * s
+        const ox = lx + span * (0.1 + r() * 0.7)
+        const oy = ly + (r() - 0.5) * 2 * s
+        if (hidden(ox, oy)) continue
+        woodSh += circle(ox - rr * 0.12, oy + rr * 0.12, rr)
+        woods += circle(ox + rr * 0.2, oy - rr * 0.25, rr * 0.7)
+      }
+    }
+    if (r() < 0.5)
+      ink += brush(line.slice(0, Math.max(2, Math.round(N * 0.4))), {
+        w: Math.max(0.35, 0.45 * s),
+        taper: 0.45,
+        head: 0.1,
+        tail: 0.1,
+        press: 0.3,
+        seed: seed + x,
+      })
+  }
+  return { shade, wood: woods, woodSh, ink }
+}
+
 const rect = (x0, y0, x1, y1) => [
   [x0, y0],
   [x1, y0],
@@ -476,19 +607,25 @@ export const Backdrop = memo(function Backdrop({
       ]),
     )
 
-  // Mount Tam (West Peak, East Peak) and the East Bay hills
+  // Mount Tam and the East Bay hills. From the city Tam is the Sleeping
+  // Lady: the long rise to West Peak, a dip, and East Peak, the sharp one,
+  // with the long ridge falling away east toward Corte Madera.
   const tamTop = ridge([
     [-wide, 46],
     [-1000, 64],
     [-720, 58],
     [-430, 78],
     [-250, 72],
-    [-120, 84],
-    [-62, 90],
-    [-36, 86],
-    [-10, 98],
-    [8, 93],
-    [40, 74],
+    [-120, 80],
+    [-74, 86],
+    [-46, 93],
+    [-32, 91],
+    [-21, 95],
+    [-10, 90],
+    [2, 103, 1],
+    [12, 96],
+    [28, 82],
+    [52, 68],
     [82, 56],
     [140, 40],
     [220, 30],
@@ -501,44 +638,126 @@ export const Backdrop = memo(function Backdrop({
     [1240, 38],
     [wide, 30],
   ])
-  // the Marin Headlands, coming down to the water toward Sausalito
-  const headTop = ridge([
-    [-wide, 26],
-    [-1180, 44],
-    [-1010, 60],
-    [-860, 48],
-    [-700, 66],
-    [-540, 52],
-    [-400, 72],
-    [-290, 60],
-    [-190, 76],
-    [-128, 64],
-    [-84, 54],
-    [-58, 61],
-    [-34, 50],
-    [-14, 41],
-    [10, 33],
-    [36, 25],
-    [64, 18],
-    [96, 14],
-    [130, 12, 1],
-    [150, 10, 1],
+  // the farther Marin ridges behind the headlands: Fort Baker, Sausalito
+  // and on round to Belvedere, coming down to the water
+  const farTop = ridge([
+    [-140, 70],
+    [-90, 76],
+    [-56, 68],
+    [-36, 72],
+    [-16, 62],
+    [4, 54],
+    [24, 57],
+    [46, 46],
+    [70, 40],
+    [96, 31],
+    [126, 22],
+    [150, 16],
+    [176, 11, 1],
   ])
-  // shadowed folds down the headlands' left-facing slopes
-  let folds = ''
-  for (let i = 1; i < headTop.length - 1; i++) {
-    const [px, py] = headTop[i]
-    if (!(py < headTop[i - 1][1] && py <= headTop[i + 1][1])) continue
-    let j = i
-    while (j > 0 && headTop[j - 1][1] > headTop[j][1]) j--
-    if (i - j < 2) continue
-    const flank = headTop.slice(j, i + 1)
-    const depth = Math.min(hy - py, (px - flank[0][0]) * 0.9)
-    folds += poly([
-      ...flank,
-      [px + depth * 0.15, py + depth * 0.55],
-      [lerp(flank[0][0], px, 0.55), Math.min(hy + 2, py + depth)],
+  // the Marin Headlands proper, close behind the bridge: the long high
+  // ridge out west, Hawk Hill rising over the north tower, and the steep
+  // drop to the water at Lime Point, right at the tower's foot
+  const headTop = ridge([
+    [-wide, 72],
+    [-1180, 86],
+    [-1010, 102],
+    [-860, 92],
+    [-700, 110],
+    [-540, 98],
+    [-400, 116],
+    [-290, 104],
+    [-200, 118],
+    [-150, 110],
+    [-112, 118],
+    [-88, 127],
+    [-77, 121],
+    [-69, 112],
+    [-62, 114],
+    [-55, 96],
+    [-49, 64],
+    [-45, 36],
+    [-42, 20],
+    [-39, 13],
+    [-36, 10, 1],
+  ])
+  // (only round the end of the street: farther out the houses hide it all)
+  const dress = {
+    base: Y(11),
+    s,
+    x0: Math.max(x0, X(-300)),
+    x1: Math.min(x1, X(300)),
+    hidden,
+  }
+  const tamTex = terrain(tamTop, {
+    ...dress,
+    seed: 5,
+    every: 15,
+    wood: 0.45,
+    wide: 3,
+  })
+  const farTex = terrain(farTop, {
+    ...dress,
+    seed: 7,
+    every: 13,
+    wood: 0.6,
+    wide: 3,
+  })
+  const headTex = terrain(headTop, {
+    ...dress,
+    seed: 9,
+    every: 7,
+    wood: 0.8,
+    wide: 4.5,
+  })
+  // Lime Point's cliffs: bare rock from the water most of the way up the
+  // last of the headland, ledged, in shadow on the side facing the Gate
+  const cliffTop = headTop.filter((p) => p[1] > Y(58))
+  let cliff = ''
+  let cliffSh = ''
+  if (cliffTop.length > 2) {
+    const foot = Y(10)
+    const face = cliffTop.map(([x, y], i) => [
+      x - (2 + (i % 3)) * s,
+      y + (2.5 + (i % 2) * 1.5) * s,
     ])
+    cliff = poly(
+      face.concat([
+        [face[face.length - 1][0] + 3 * s, foot],
+        [face[0][0] - 6 * s, foot],
+      ]),
+    )
+    // ledges across the face, each a strip of shadow under an overhang
+    const rc = rng(13)
+    for (let i = 0; i < 7; i++) {
+      const y = lerp(face[0][1], foot, (i + 0.4 + rc() * 0.3) / 7)
+      const a = face.find((p) => p[1] >= y) || face[face.length - 1]
+      const w = (3 + rc() * 4) * s
+      cliffSh += poly([
+        [a[0] - w - 3 * s, y + 0.3 * s],
+        [a[0] - 0.6 * s, y - 0.5 * s],
+        [a[0] - 0.3 * s, y + 0.8 * s],
+        [a[0] - w * 0.7 - 3 * s, y + 1.3 * s],
+      ])
+    }
+    // and the face toward the Gate in shadow
+    cliffSh += poly(
+      face
+        .slice(0, Math.ceil(face.length * 0.6))
+        .concat([[face[0][0] - 6 * s, foot]]),
+    )
+  }
+  // Sausalito's houses along the water under the far ridge
+  const rsh = rng(19)
+  const marinHouses = ['', '']
+  for (let v = 40; v < 160; v += 2.6 + rsh() * 3) {
+    const x = X(v)
+    if (x < x0 || x > x1) continue
+    const y = Y(11.5 + rsh() * 7)
+    if (y < ridgeAt(farTop, x) + 2 * s) continue
+    marinHouses[rsh() < 0.6 ? 0 : 1] += poly(
+      rect(x, y, x + (1.4 + rsh()) * s, y - (1 + rsh() * 0.6) * s),
+    )
   }
   const hillInk =
     brush(tamTop, {
@@ -549,6 +768,14 @@ export const Backdrop = memo(function Backdrop({
       press: 0.4,
       seed: 3,
     }) +
+    brush(farTop, {
+      w: iw(1.1),
+      taper: 0.04,
+      head: 0.3,
+      tail: 0.3,
+      press: 0.4,
+      seed: 6,
+    }) +
     brush(headTop, {
       w: iw(1.5),
       taper: 0.02,
@@ -557,7 +784,6 @@ export const Backdrop = memo(function Backdrop({
       press: 0.35,
       seed: 4,
     })
-
   const shoreY = Y(12)
   const water = poly(rect(x0, shoreY, x1, hy + 4))
   const reflect = poly(rect(x0, shoreY, x1, shoreY + 2.4 * s))
@@ -637,13 +863,13 @@ export const Backdrop = memo(function Backdrop({
       [-1400, 50],
       [-760, 54],
       [-610, 56],
-      [-520, 70],
-      [-420, 74],
-      [-260, 90],
-      [-160, 92],
-      [-104, 97],
-      [-74, 86],
-      [-54, 70],
+      [-520, 66],
+      [-420, 70],
+      [-260, 80],
+      [-160, 82],
+      [-104, 84],
+      [-74, 76],
+      [-54, 64],
       [-42, 52],
       [-32, 36],
       [-24, 22],
@@ -770,7 +996,92 @@ export const Backdrop = memo(function Backdrop({
       ])
       legs.push(boxed(P))
       towerInk.push([P, u])
+      // its recessed panel: a slot across the lit face, ribbed on the top
+      // strut, the deepest
+      const ra = a - 1.1
+      bShade += poly([
+        BP(u, -ra, h + th * 0.12),
+        BP(u, ra, h + th * 0.12),
+        BP(u, ra, h + th * 0.3),
+        BP(u, -ra, h + th * 0.3),
+      ])
+      if (th > 5)
+        for (const g of [-0.5, 0, 0.5])
+          bShade += poly([
+            BP(u, g * ra - 0.3, h - th * 0.3),
+            BP(u, g * ra + 0.3, h - th * 0.3),
+            BP(u, g * ra + 0.3, h + th * 0.4),
+            BP(u, g * ra - 0.3, h + th * 0.4),
+          ])
     }
+    // the legs' fluting: a groove up each lit face between the struts
+    for (const side of [-1, 1])
+      for (let i = 1; i < LEVELS.length - 1; i++) {
+        const h0 = LEVELS[i] + 2.2
+        const h1 = LEVELS[i + 1] - 2.2
+        const lo = side < 0 ? -legOut(LEVELS[i]) : legIn(h0)
+        const hi = side < 0 ? -legIn(h0) : legOut(LEVELS[i])
+        const g = lerp(lo, hi, 0.7)
+        bShade += poly([
+          BP(u, g - 0.3, h0),
+          BP(u, g + 0.3, h0),
+          BP(u, g + 0.3, h1),
+          BP(u, g - 0.3, h1),
+        ])
+      }
+    // the X-bracing between the legs under the deck
+    for (const side of [-1, 1]) {
+      const a = legIn(DECK)
+      bShade += poly([
+        BP(u, side * a, DECK - 4),
+        BP(u, side * a, DECK - 7),
+        BP(u, -side * legIn(6), 8),
+        BP(u, -side * legIn(6), 11),
+      ])
+    }
+  }
+  // the concrete pylons where the cables come down to the anchorages, the
+  // roadway running through them
+  let pylon = ''
+  let pylonSh = ''
+  const pylons = []
+  for (const u of [-0.27, 1.27]) {
+    const P = [
+      BP(u, -6, -4),
+      BP(u, 6, -4),
+      BP(u, 5, DECK + 12),
+      BP(u, 3.4, DECK + 12),
+      BP(u, 3.4, DECK + 15),
+      BP(u, -3.4, DECK + 15),
+      BP(u, -3.4, DECK + 12),
+      BP(u, -5, DECK + 12),
+    ]
+    pylon += poly(P)
+    pylonSh += poly([
+      BP(u, -6, -4),
+      BP(u, -2.2, -4),
+      BP(u, -1.6, DECK + 12),
+      BP(u, -1.4, DECK + 15),
+      BP(u, -3.4, DECK + 15),
+      BP(u, -3.4, DECK + 12),
+      BP(u, -5, DECK + 12),
+    ])
+    // the arch the road runs through, and the slots up its face
+    pylonSh += poly([
+      BP(u, -2.6, DECK - 4),
+      BP(u, 2.6, DECK - 4),
+      BP(u, 2.6, DECK + 3.5),
+      BP(u, 0, DECK + 5.5),
+      BP(u, -2.6, DECK + 3.5),
+    ])
+    for (const g of [-1.6, 0, 1.6])
+      pylonSh += poly([
+        BP(u, g - 0.3, DECK + 7.5),
+        BP(u, g + 0.3, DECK + 7.5),
+        BP(u, g + 0.3, DECK + 11),
+        BP(u, g - 0.3, DECK + 11),
+      ])
+    pylons.push(P)
   }
   // the deck, through the portals and on to the anchorages, cut where a leg
   // stands in front of it
@@ -788,12 +1099,23 @@ export const Backdrop = memo(function Backdrop({
   let deckShade = ''
   const deckEdges = []
   for (const r of deckRuns) {
+    // the roadway over the deep stiffening truss, its panels picked out
     const top = r.map((u) => BP(u, 0, DECK + 1.6))
     const mid = r.map((u) => BP(u, 0, DECK + 0.3))
-    const bot = r.map((u) => BP(u, 0, DECK - 1.8))
+    const bot = r.map((u) => BP(u, 0, DECK - 3.2))
     deckLit += poly(top.concat(mid.slice().reverse()))
     deckShade += poly(mid.concat(bot.slice().reverse()))
     deckEdges.push(top, bot)
+    for (let k = 0; k < r.length; k += 5) {
+      const u = r[k]
+      const du = 0.0016 / axis(u).k
+      deckLit += poly([
+        BP(u - du, 0, DECK - 0.3),
+        BP(u + du, 0, DECK - 0.3),
+        BP(u + du, 0, DECK - 2.8),
+        BP(u - du, 0, DECK - 2.8),
+      ])
+    }
   }
   // the main cables (near and far), and suspenders off the near one
   const cableH = (u) => {
@@ -833,6 +1155,9 @@ export const Backdrop = memo(function Backdrop({
       min: 0.3,
       seed: 70 + i * 9,
     })
+  })
+  pylons.forEach((P, i) => {
+    bInk += inkPoly(P, [], { buried, w: iw(0.9), min: 0.3, seed: 85 + i })
   })
   deckEdges.forEach((line, i) => {
     bInk += brush(line, {
@@ -1420,8 +1745,21 @@ export const Backdrop = memo(function Backdrop({
     <>
       {/* Mount Tam, the East Bay hills and the Marin Headlands */}
       <path d={land(tamTop)} fill={TAM} />
+      <path d={tamTex.shade} fill={TAM_SH} />
+      <path d={tamTex.woodSh + tamTex.wood} fill={TAM_WOOD} />
+      <path d={land(farTop)} fill={MARIN} />
+      <path d={farTex.shade} fill={MARIN_SH} />
+      <path d={farTex.woodSh + farTex.wood} fill={MARIN_WOOD} />
+      <path d={marinHouses[0]} fill={STONE} />
+      <path d={marinHouses[1]} fill={PASTEL} />
       <path d={land(headTop)} fill={HEADLAND} />
-      <path d={folds} fill={HEADLAND_SH} />
+      <path d={headTex.shade} fill={HEADLAND_SH} />
+      <path d={headTex.woodSh} fill={SCRUB_SH} />
+      <path d={headTex.wood} fill={SCRUB} />
+      <path d={cliff} fill={CLIFF} />
+      <path d={cliffSh} fill={CLIFF_SH} />
+      <path d={tamTex.ink + farTex.ink} fill={INK} opacity="0.12" />
+      <path d={headTex.ink} fill={INK} opacity="0.22" />
       <path d={hillInk} fill={INK} opacity="0.35" />
       {/* the fog pouring in over the headlands */}
       {backFog && (
@@ -1436,6 +1774,8 @@ export const Backdrop = memo(function Backdrop({
       <path d={reflect} fill={WATER_DEEP} />
       <path d={glints} fill={GLINT} opacity="0.85" />
       {/* the Golden Gate Bridge */}
+      <path d={pylon} fill={PYLON} />
+      <path d={pylonSh} fill={PYLON_SH} />
       <path d={bShade + deckShade} fill={BRIDGE_SH} />
       <path d={bLit + deckLit} fill={BRIDGE} />
       <path
