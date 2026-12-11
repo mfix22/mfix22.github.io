@@ -5,6 +5,7 @@ import {
   area,
   brush,
   circle,
+  circlePts,
   densify,
   edge,
   edges,
@@ -43,7 +44,7 @@ import { serviceDropPoint } from './House'
 // Street furniture drawn into the SVG scene: the wooden utility poles that
 // stand where the street lamps used to (Lamp), and everything Extras draws
 // over the depth-sorted houses and trees: the power lines (ONE path for the
-// whole street) with a pair of sneakers slung over the service drop, wheelie
+// whole street) with a pair of rollerskates slung over the service drop, wheelie
 // bins, a utility cabinet with a "bb"
 // tag, a crushed can, the hydrant and its cat on the right-hand curb, and the
 // little flock gliding across the sky. All of it is brush ink: filled,
@@ -1494,10 +1495,11 @@ function Cabinet({ layout, b }) {
   )
 }
 
-// ========================================================= sneakers
+// ===================================================== rollerskates
 
-// A high-top in side view, local units (toe toward +x, sole on y = 0,
-// collar up at y ≈ -0.8), as [upper, sole stripe, toe cap] polygons.
+// A quad skate's high-top boot in side view, local units (toe toward +x,
+// sole on y = 0, collar up at y ≈ -0.8), as [upper, sole stripe, toe cap]
+// polygons; the plate, trucks, toe stop and wheels hang below the sole.
 const HT_UPPER = [
   [0.02, -0.06],
   [0.98, -0.06],
@@ -1523,18 +1525,53 @@ const HT_CAP = [
   [0.8, -0.2],
 ]
 
-// A pair of sneakers slung over the service drop by their laces, hanging
-// `t` of the way along it.
-function WireSneakers({ layout, wire, t = 0.24 }) {
+// The skate's undercarriage, same local units: the plate under the sole,
+// the two trucks down to the axles, the rubber toe stop, and the wheels.
+const SK_PLATE = [
+  [0.06, 0.03],
+  [0.96, 0.03],
+  [0.94, 0.09],
+  [0.08, 0.09],
+]
+const SK_TRUCKS = [
+  [
+    [0.12, 0.08],
+    [0.3, 0.08],
+    [0.24, 0.24],
+    [0.18, 0.24],
+  ],
+  [
+    [0.7, 0.08],
+    [0.88, 0.08],
+    [0.82, 0.24],
+    [0.76, 0.24],
+  ],
+]
+const SK_STOP = [
+  [0.94, 0.06],
+  [1.08, 0.04],
+  [1.12, 0.2],
+  [1.04, 0.27],
+  [0.97, 0.22],
+]
+const SK_WHEELS = [
+  [0.21, 0.27],
+  [0.79, 0.27],
+]
+const SK_WHEEL_R = 0.16
+
+// A pair of gray rollerskates with light blue wheels slung over the service
+// drop by their laces, hanging `t` of the way along it.
+function WireSkates({ layout, wire, t = 0.24 }) {
   const [hx, hy] = layout.project(...onSpan(wire, t))
   const wz = onSpan(wire, t)[2]
-  const k = layout.pxPerUnit(wz) * 0.5 // shoe length in px (a touch oversized so it reads)
+  const k = layout.pxPerUnit(wz) * 0.5 // boot length in px (a touch oversized so it reads)
   const w = Math.max(0.9, k * 0.075)
-  // each shoe hangs collar-up, toe down, swinging a little apart
-  const shoe = (dx, drop, rot, seed, flip = 1) => {
+  // each skate hangs collar-up, wheels down, swinging a little apart
+  const skate = (dx, drop, rot, seed, flip = 1) => {
     const c = Math.cos((rot * Math.PI) / 180)
     const s = Math.sin((rot * Math.PI) / 180)
-    // pivot at the collar (0.2, -0.8); flip = -1 mirrors the shoe (toe left)
+    // pivot at the collar (0.2, -0.8); flip = -1 mirrors the skate (toe left)
     const T = ([x, y]) => {
       const lx = (x - 0.2) * k * flip
       const ly = (y + 0.8) * k
@@ -1550,13 +1587,42 @@ function WireSneakers({ layout, wire, t = 0.24 }) {
       )
     }
     const collar = T([0.4, -0.78])
+    const plate = SK_PLATE.map(T)
+    const trucks = SK_TRUCKS.map((q) => q.map(T))
+    const stop = SK_STOP.map(T)
+    const r = SK_WHEEL_R * k
+    const wheels = SK_WHEELS.map(T)
     return {
       upper: poly(up),
       sole: poly(HT_SOLE.map(T)),
       cap: poly(HT_CAP.map(T)),
+      metal: poly(plate) + trucks.map((q) => poly(q)).join(''),
+      stop: poly(stop),
+      wheels: wheels.map(([x, y]) => circle(x, y, r)).join(''),
+      // the lit crescent on each wheel and its little hub
+      wheelLit: wheels
+        .map(([x, y]) => circle(x - r * 0.18, y - r * 0.22, r * 0.62))
+        .join(''),
+      hubs: wheels.map(([x, y]) => circle(x, y, r * 0.32)).join(''),
       ink:
         edges(up, { w, seed, over: 0.6, light: LIGHT, min: 0.5 }) +
         edges(HT_SOLE.map(T), { w: w * 0.8, seed: seed + 1, over: 0.4 }) +
+        edges(plate, { w: w * 0.7, seed: seed + 4, over: 0.3 }) +
+        trucks
+          .map((q, i) => edges(q, { w: w * 0.6, seed: seed + 5 + i }))
+          .join('') +
+        edges(stop, { w: w * 0.7, seed: seed + 7, light: LIGHT, min: 0.5 }) +
+        wheels
+          .map(([x, y], i) =>
+            edges(circlePts(x, y, r, 14), {
+              w: w * 0.8,
+              seed: seed + 20 + i * 14,
+              light: LIGHT,
+              min: 0.45,
+            }),
+          )
+          .join('') +
+        wheels.map(([x, y]) => circle(x, y, r * 0.1)).join('') +
         laces +
         // the laces up to the wire
         brush(
@@ -1571,23 +1637,35 @@ function WireSneakers({ layout, wire, t = 0.24 }) {
   }
   // hung by the laces through the top eyelets, they hang nearly upright,
   // heels together, toes apart
-  const A = shoe(-k * 0.12, k * 0.42, 14, 901, -1)
-  const B = shoe(k * 0.12, k * 0.56, -10, 905)
+  const A = skate(-k * 0.12, k * 0.42, 14, 901, -1)
+  const B = skate(k * 0.12, k * 0.56, -10, 905)
   return (
     <g>
-      <path d={A.upper + B.upper} fill="#efe6cf" />
-      <path d={A.cap + B.cap} fill="#d9cdb0" />
-      <path d={A.sole + B.sole} fill={SIGNAL} />
+      <path d={A.upper + B.upper} fill={SKATE_GRAY} />
+      <path d={A.cap + B.cap} fill={SKATE_GRAY_SH} />
+      <path d={A.sole + B.sole} fill={SKATE_SOLE} />
+      <path d={A.metal + B.metal} fill={METAL_MID} />
+      <path d={A.stop + B.stop} fill={SKATE_SOLE} />
+      <path d={A.wheels + B.wheels} fill={SKATE_WHEEL_SH} />
+      <path d={A.wheelLit + B.wheelLit} fill={SKATE_WHEEL} />
+      <path d={A.hubs + B.hubs} fill={PAPER} />
       <path d={A.ink + B.ink} fill={INK} />
     </g>
   )
 }
 
+// the skates' own colours: a soft gray boot and light blue urethane wheels
+const SKATE_GRAY = '#a4a8a6'
+const SKATE_GRAY_SH = '#7f8483'
+const SKATE_SOLE = '#4a4d4f'
+const SKATE_WHEEL = '#9fd6ec'
+const SKATE_WHEEL_SH = '#6aaecb'
+
 // ============================================================ Extras
 
 // Everything drawn over the depth-sorted houses, trees and poles (but under
 // Mike): the clutter at the near end of the street, the power lines for the
-// whole street, the sneakers on the service drop, the
+// whole street, the rollerskates on the service drop, the
 // hydrant and its cat, and the flock in the open sky.
 export const Extras = memo(function Extras({ layout }) {
   if (!layout) return null
@@ -1671,7 +1749,7 @@ export const Extras = memo(function Extras({ layout }) {
           <path className="px-blink" d={cat.eyes} fill={CAT_EYE} />
           <path d={cat.ink} fill={INK} />
         </g>
-        {drop && <WireSneakers layout={layout} wire={drop} t={0.24} />}
+        {drop && <WireSkates layout={layout} wire={drop} t={0.24} />}
       </g>
     </>
   )
