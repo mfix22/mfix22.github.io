@@ -103,6 +103,14 @@ function introRect(el, host) {
     const h = title.offsetHeight
     const sin = Math.sin(TITLE_TILT)
     const cos = Math.cos(TITLE_TILT)
+    // the title and the intro panel under it on their own too (the flock
+    // can fly in the sky beside the title, over the panel)
+    const tb = {
+      left: Infinity,
+      top: Infinity,
+      right: -Infinity,
+      bottom: -Infinity,
+    }
     for (const [x, y] of [
       [0, 0],
       [w, 0],
@@ -111,11 +119,17 @@ function introRect(el, host) {
     ]) {
       const px = x0 + x * cos - y * sin
       const py = y0 + x * sin + y * cos
-      box.left = Math.min(box.left, px)
-      box.right = Math.max(box.right, px)
-      box.top = Math.min(box.top, py)
-      box.bottom = Math.max(box.bottom, py)
+      tb.left = Math.min(tb.left, px)
+      tb.right = Math.max(tb.right, px)
+      tb.top = Math.min(tb.top, py)
+      tb.bottom = Math.max(tb.bottom, py)
     }
+    const panel = { ...box, top: y0 }
+    box.left = Math.min(box.left, tb.left)
+    box.right = Math.max(box.right, tb.right)
+    box.top = Math.min(box.top, tb.top)
+    box.bottom = Math.max(box.bottom, tb.bottom)
+    box.parts = [tb, panel]
   }
   return box
 }
@@ -365,14 +379,20 @@ export function Street({ markdoc }) {
     const k = size.h / H
     const measure = () => {
       const r = introRect(el, host)
-      const next = {
-        left: r.left / k,
-        top: r.top / k,
-        right: r.right / k,
-        bottom: r.bottom / k,
-      }
+      const scaled = (b) => ({
+        left: b.left / k,
+        top: b.top / k,
+        right: b.right / k,
+        bottom: b.bottom / k,
+      })
+      const next = scaled(r)
+      if (r.parts) next.parts = r.parts.map(scaled)
+      const same = (a, b) => BOX_EDGES.every((e) => Math.abs(a[e] - b[e]) < 1)
       setIntroBox((prev) =>
-        prev && BOX_EDGES.every((e) => Math.abs(prev[e] - next[e]) < 1)
+        prev &&
+        same(prev, next) &&
+        (prev.parts || []).length === (next.parts || []).length &&
+        (next.parts || []).every((q, i) => same(prev.parts[i], q))
           ? prev
           : next,
       )

@@ -39,7 +39,8 @@ import {
   mix,
   shadowOf,
 } from './palette'
-import { serviceDropPoint } from './House'
+import { roofOutline, serviceDropPoint } from './House'
+import { skyKeepOut } from './Sky'
 
 // Street furniture drawn into the SVG scene: the wooden utility poles that
 // stand where the street lamps used to (Lamp), and everything Extras draws
@@ -1661,43 +1662,189 @@ const SKATE_SOLE = '#4a4d4f'
 const SKATE_WHEEL = '#9fd6ec'
 const SKATE_WHEEL_SH = '#6aaecb'
 
+// The flock's formation: [dx, dy, size] per bird, in bird spacings.
+const FLOCK = [
+  [0, 0, 1],
+  [-2.6, 1.3, 0.8],
+  [2.3, 1.9, 0.85],
+  [-1.2, 2.9, 0.7],
+]
+
+// box a against a keep-out box or circle b
+const overlaps = (a, b) => {
+  if (b.r == null)
+    return (
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top
+    )
+  const dx = Math.max(a.left - b.x, 0, b.x - a.right)
+  const dy = Math.max(a.top - b.y, 0, b.y - a.bottom)
+  return dx * dx + dy * dy < b.r * b.r
+}
+
+/**
+ * Where the little flock glides: its anchor (fx, fy), bird size bs, the
+ * formation's vertical squash sq and its glide (the px-glide translations).
+ *
+ * It wants to cross the sky over the far end of the street, but the far end
+ * is San Francisco now (Backdrop.js), and the skyline, the hills and the
+ * bridge reach up to the hero cloud's belly, so a fixed spot there flies the
+ * birds straight through the buildings. Instead the whole glide (every bird,
+ * from its first frame to its last) has to stay in open sky: over the city's
+ * skyline and the rooftops, and clear of the title and intro, the clouds and
+ * the sun (Sky.js skyKeepOut). Of the spots that fit, it takes the one
+ * nearest the old one; if none fits the full glide it tries shorter glides,
+ * then smaller birds (cramped windows, where the sky is all title and cloud).
+ */
+function flockPath(layout, introBox) {
+  const { W, hy, t } = layout
+  const k = Math.min(1, Math.max(0, (t - 0.22) / 0.4))
+  const lerp = (a, b) => a + (b - a) * k
+  const bs = lerp(5, 10)
+  const sq = lerp(0.6, 1) // phones: a flatter formation for thin bands
+  const span = lerp(0.38 * W, 390) // the glide's length
+  const y0 = lerp(0, 18)
+  const y1 = lerp(-4, -20)
+  // the old spot: over the far end of the street, under the hero cloud
+  const home = { x: lerp(W * 0.5, W * 0.53), y: lerp(hy - 30, 372) }
+
+  const keep = skyKeepOut(layout, introBox)
+  for (const h of layout.houses) {
+    const roof = roofOutline(layout, h)
+    keep.push({
+      left: Math.min(...roof.map((q) => q[0])),
+      right: Math.max(...roof.map((q) => q[0])),
+      top: Math.min(...roof.map((q) => q[1])),
+      bottom: Infinity,
+    })
+  }
+  // and the poles, crossarm and street light included (the wires that
+  // swoop between them are all over the sky; birds may cross those)
+  for (const l of layout.lamps) {
+    const sd = Math.sign(l.x)
+    const xs = [l.x + sd * 1.1, l.x - sd * (REACH + 0.6)]
+    const [xa, top] = layout.project(Math.min(...xs), POLE_H + 0.3, l.z)
+    const [xb] = layout.project(Math.max(...xs), POLE_H + 0.3, l.z)
+    keep.push({ left: xa, right: xb, top, bottom: Infinity })
+  }
+  // nor skimming the top edge of the frame
+  keep.push({ left: -Infinity, right: Infinity, top: -Infinity, bottom: 12 })
+
+  // full size and glide first, then shorter glides (rising less), then
+  // smaller birds
+  for (const [f, z] of [
+    [1, 1],
+    [0.75, 1],
+    [0.55, 1],
+    [0.4, 1],
+    [0.4, 0.8],
+    [0.3, 0.65],
+  ]) {
+    const b = bs * z
+    // the formation's extent round the anchor (each bird's wings reach its
+    // size either side of it)
+    const fl = Math.min(...FLOCK.map(([x, , c]) => x * b * 2 - b * c))
+    const fr = Math.max(...FLOCK.map(([x, , c]) => x * b * 2 + b * c))
+    const ft = -0.6 * b
+    const fb = Math.max(...FLOCK.map(([, y]) => y * b * 2 * sq)) + 0.2 * b
+    const pad = 0.8 * b
+    const len = span * f
+    const x0 = -len * 0.53
+    const x1 = len * 0.47
+    const gy0 = y0 * f
+    const gy1 = y1 * f
+    // the anchor's offsets to the swept box's sides
+    const lo = x0 + fl - pad
+    const ro = x1 + fr + pad
+    let best = null
+    for (let y = 0; y < hy; y += 2) {
+      const top = y + Math.min(gy0, gy1) + ft - pad
+      const bottom = y + Math.max(gy0, gy1) + fb + pad
+      // the anchor x's that each obstacle in this band of sky rules out
+      const shut = []
+      for (const o of keep) {
+        if (o.r == null) {
+          if (o.top < bottom && o.bottom > top)
+            shut.push([o.left - ro, o.right - lo])
+        } else {
+          const dy = Math.max(top - o.y, 0, o.y - bottom)
+          if (dy < o.r) {
+            const half = Math.sqrt(o.r * o.r - dy * dy)
+            shut.push([o.x - half - ro, o.x + half - lo])
+          }
+        }
+      }
+      // the open anchor x nearest the old spot's, within the frame
+      let x = Math.min(Math.max(home.x, -lo), W - ro)
+      if (x < -lo) continue // too wide for the frame
+      shut.sort((p, q) => p[0] - q[0])
+      const open = []
+      let from = -lo
+      for (const [s0, s1] of shut) {
+        if (s0 > from) open.push([from, Math.min(s0, W - ro)])
+        from = Math.max(from, s1)
+        if (from >= W - ro) break
+      }
+      if (from < W - ro) open.push([from, W - ro])
+      let bx = null
+      for (const [a0, a1] of open) {
+        if (a1 <= a0) continue
+        const c = Math.min(Math.max(x, a0), a1)
+        if (bx == null || Math.abs(c - x) < Math.abs(bx - x)) bx = c
+      }
+      if (bx == null) continue
+      // nearest the old spot, a little more willing to move up or down
+      // than sideways (the street's end is where the eye goes)
+      const d = Math.hypot(bx - home.x, (y - home.y) * 0.8)
+      if (!best || d < best.d) best = { x: bx, y, d }
+    }
+    if (best)
+      return {
+        fx: best.x,
+        fy: best.y,
+        bs: b,
+        sq,
+        glide: {
+          '--px-x0': `${f1(x0)}px`,
+          '--px-x1': `${f1(x1)}px`,
+          '--px-y0': `${f1(gy0)}px`,
+          '--px-y1': `${f1(gy1)}px`,
+        },
+      }
+  }
+  // nowhere clear (a very cramped window): the old spot
+  return {
+    fx: home.x,
+    fy: home.y,
+    bs,
+    sq,
+    glide: {
+      '--px-x0': `${f1(-0.53 * span)}px`,
+      '--px-x1': `${f1(0.47 * span)}px`,
+      '--px-y0': `${f1(y0)}px`,
+      '--px-y1': `${f1(y1)}px`,
+    },
+  }
+}
+
 // ============================================================ Extras
 
 // Everything drawn over the depth-sorted houses, trees and poles (but under
 // Mike): the clutter at the near end of the street, the power lines for the
 // whole street, the rollerskates on the service drop, the
 // hydrant and its cat, and the flock in the open sky.
-export const Extras = memo(function Extras({ layout }) {
+export const Extras = memo(function Extras({ layout, introBox = null }) {
   if (!layout) return null
   const { W, hy, t, lamps, project: P } = layout
   const S = spots(layout)
   const drop = serviceDrop(layout)
   const wires = wirePath(layout, drop)
 
-  // a little flock gliding across open sky, always clear of the big cloud
-  // (Sky.js): on desktops the cumulus' flat belly is at y = 300 (it only ever
-  // slides sideways), so the flock glides 45+ units under it, over the far end
-  // of the street and short of the right-hand roofs; on phones the cumulus
-  // fills the band under the intro down to at most hy - 50, so the flock
-  // skims the hazy city just over the horizon, under its belly.
-  const k = Math.min(1, Math.max(0, (t - 0.22) / 0.4))
-  const lerp = (a, b) => a + (b - a) * k
-  const fx = lerp(W * 0.5, W * 0.53)
-  const fy = lerp(hy - 30, 372)
-  const bs = lerp(5, 10)
-  const sq = lerp(0.6, 1) // phones: a flatter formation for the thin band
-  const glide = {
-    '--px-x0': `${f1(lerp(-0.2 * W, -220))}px`,
-    '--px-x1': `${f1(lerp(0.18 * W, 170))}px`,
-    '--px-y0': `${f1(lerp(0, 18))}px`,
-    '--px-y1': `${f1(lerp(-4, -20))}px`,
-  }
-  const flock = [
-    [0, 0, 1],
-    [-2.6, 1.3, 0.8],
-    [2.3, 1.9, 0.85],
-    [-1.2, 2.9, 0.7],
-  ]
+  // a little flock gliding across open sky (flockPath)
+  const { fx, fy, bs, sq, glide } = flockPath(layout, introBox)
+  const flock = FLOCK
 
   // the hydrant (and its cat) on the right-hand curb, just behind the street sign
   const [hx, hyy] = P(S.hydrant.x, 0, S.hydrant.z)

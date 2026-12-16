@@ -742,6 +742,62 @@ function polyDist(x, y, pts) {
   return inside ? 0 : best
 }
 
+// How far San Francisco reaches over the horizon, in backdrop units (the
+// tallest downtown tower's mast and its light; Backdrop.js).
+const CITY_TOP = 156
+
+/**
+ * What the flock (Props.js Extras) must keep out of, as boxes in viewBox
+ * units: the title and intro, the clouds, the sun's disc and flare, and
+ * everything from the top of San Francisco down (the city across the bay
+ * fills the gap between the rows, so nothing under its skyline is open sky).
+ * A circle { x, y, r } is a lump of the hero cloud. The rooftops of the
+ * street are the flock's own business.
+ */
+export function skyKeepOut(layout, introBox = null) {
+  const { sun, clouds } = skyPlan(layout, introBox)
+  const hero = clouds[0]
+  const out = []
+  if (introBox) out.push(...(introBox.parts || [introBox]))
+  // the hero's lumps (its dome leaves open sky over its shoulders) and its
+  // flat belly
+  for (const c of clouds) {
+    for (const q of cloudCircles(c)) out.push({ ...q, r: q.r + 4 })
+    out.push({
+      left: c.x + CUMULUS_BOX.left * c.s,
+      right: c.x + CUMULUS_BOX.right * c.s,
+      top: c.y - 40 * c.s,
+      bottom: c.y + 12,
+    })
+  }
+  for (const c of farSlots(layout, introBox, hero))
+    out.push({
+      left: c.x + CLOUDLET_BOX.left * c.s,
+      right: c.x + CLOUDLET_BOX.right * c.s,
+      top: c.y + CLOUDLET_BOX.top * c.s,
+      bottom: c.y + 8,
+    })
+  const R = sun.r * FLARE * 1.15
+  out.push({
+    left: sun.x - R,
+    right: sun.x + R,
+    top: sun.y - R,
+    bottom: sun.y + R,
+  })
+  const s = backdropScale(layout, {
+    y: hero.y,
+    left: hero.x + CUMULUS_BOX.left * hero.s,
+    right: hero.x + CUMULUS_BOX.right * hero.s,
+  })
+  out.push({
+    left: -Infinity,
+    right: Infinity,
+    top: layout.hy - CITY_TOP * s,
+    bottom: Infinity,
+  })
+  return out
+}
+
 // The sun's spot and the hero cloud for this layout and intro.
 function skyPlan(layout, introBox) {
   const spot = sunStart(layout, introBox)

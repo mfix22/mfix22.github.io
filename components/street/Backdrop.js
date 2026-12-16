@@ -26,7 +26,7 @@ import {
 // bay, and over the water sit the Marin Headlands with Mount Tamalpais behind
 // them, the Golden Gate Bridge on the left with Karl the Fog pouring in over
 // the headlands and lying on the water under it, Alcatraz straight ahead,
-// and on the right the downtown towers (the Transamerica Pyramid, Salesforce Tower and friends).
+// and on the right the downtown towers.
 //
 // The two rows of Victorians hide everything below their rooflines, so all
 // of it is composed for the V of sky between them (plus the little window
@@ -86,7 +86,7 @@ const FOG_X = 1.9 // how much wider than tall the fog's lumps are
 const ROCK = '#b39b79' // Alcatraz
 const ROCK_SH = shadowOf(ROCK, 0.36)
 const PASTEL = '#e9b3a4' // Sausalito's little houses (and cream)
-const STONE = '#f3ebd7' // the Pyramid, Salesforce Tower, the cellhouse
+const STONE = '#f3ebd7' // Alcatraz's cellhouse and lighthouse
 const STONE_SH = shadowOf(STONE, 0.36)
 const CITY = '#c9bea4' // the farther towers, in warm stone
 const CITY_SH = shadowOf(CITY, 0.42)
@@ -96,8 +96,6 @@ const GLASS_SH = shadowOf(GLASS, 0.4)
 // night (inline styles: the night grade leaves these alone)
 const LIT = '#ffd88a' // windows, the deck lights, the hills, the lighthouse
 const GLOW = '#ffe0a0' // soft halos round the brightest lights
-const HALO = '#b9c8f0' // the cool halo round Salesforce Tower's crown
-const WHITE = '#f3efff' // Salesforce Tower's crown
 const RED = '#ff5b4a' // aviation lights
 const FLOOD = '#e8774e' // the bridge's floodlit towers
 const own = (fill) => ({ style: { fill } })
@@ -535,7 +533,7 @@ const profile = (ctrl) => (v) => {
 /**
  * The backdrop's scale for this layout: the street's own perspective (see the
  * header), shrunk where the hero cloud (`cloud`: its belly's y and its left
- * and right edges) hangs low over the V, to keep Salesforce Tower under it.
+ * and right edges) hangs low over the V, to keep the city's tallest towers under it.
  * Sky works this out and hands Backdrop just the number, so the backdrop is
  * only redrawn when the layout or the number changes, not every time the
  * hero cloud shifts a little (e.g. when the intro is re-measured).
@@ -1254,8 +1252,8 @@ export const Backdrop = memo(function Backdrop({
   const lamp = [lhx, AY(21.4)]
 
   // ------------------------------------------------------------ downtown
-  // [x, base width, top, kind]: the farther stone towers, the glass ones in
-  // front of them, then the Pyramid and Salesforce Tower in front of all
+  // [x, base width, top, kind]: the farther stone towers, then the glass
+  // ones in front of them (no landmark towers: they made the skyline busy)
   const TOWERS = {
     city: [
       [80, 12, 112, 'step'],
@@ -1273,22 +1271,16 @@ export const Backdrop = memo(function Backdrop({
       [154, 14, 128, 'step'],
       [186, 14, 120, 'box'],
     ],
-    stone: [
-      [70, 30, 146, 'ta'],
-      [120, 22, 170, 'sf'],
-    ],
   }
   const towers = []
-  for (const tone of ['city', 'glass', 'stone'])
+  for (const tone of ['city', 'glass'])
     for (const [v, w, top, kind] of TOWERS[tone]) {
       const T = (dx, h) => [X(v) + dx * s, Y(h)]
       const hw = w / 2
       let sil
       let sh
       let floors = 3.4
-      let crown = null
       let mast = null
-      let lattice = null
       if (kind === 'box' || kind === 'mast') {
         sil = rect(...T(-hw, -2), ...T(hw, top))
         sh = rect(...T(-hw, -2), ...T(-hw + w * 0.32, top))
@@ -1317,65 +1309,13 @@ export const Backdrop = memo(function Backdrop({
           T(-m, b),
           T(-hw, b),
         ]
-      } else if (kind === 'crown') {
+      } else {
+        // 'crown'
         const r = top - hw * 0.9
         const e = -hw + w * 0.32
         sil = [T(-hw, -2), T(hw, -2), T(hw, r), T(0, top), T(-hw, r)]
         sh = [T(-hw, -2), T(e, -2), T(e, r + hw * 0.3), T(0, top), T(-hw, r)]
         floors = 3.6
-      } else if (kind === 'sf') {
-        // Salesforce Tower: a gently tapering shaft with rounded corners and
-        // a rounded, obelisk-like crown, its top fifth an open lattice
-        const yc = top * 0.88
-        const half = (h) =>
-          h <= yc
-            ? lerp(hw, hw * 0.8, Math.max(0, h / yc) ** 1.15)
-            : hw *
-              0.8 *
-              Math.sqrt(Math.max(0, 1 - ((h - yc) / (top - yc)) ** 2))
-        const L = []
-        const R = []
-        const S = []
-        for (let i = 0; i <= 48; i++) {
-          const h = lerp(-2, top, i / 48)
-          R.push(T(half(h), h))
-          L.push(T(-half(h), h))
-          S.push(T(-half(h) * 0.3, h))
-        }
-        sil = R.concat(L.slice().reverse())
-        sh = L.concat(S.reverse())
-        crown = top * 0.86
-        floors = 0
-        // the crown's open lattice: slits up through the lit crown, carrying
-        // on from the fins below (cut out of the night's white, even-odd)
-        lattice = [-0.5, -0.17, 0.17, 0.5].map((g) => {
-          const a = []
-          const b = []
-          for (let i = 0; i <= 10; i++) {
-            const h = lerp(crown + 1.6, top - 3, i / 10)
-            a.push(T(half(h) * (g - 0.07), h))
-            b.push(T(half(h) * (g + 0.07), h))
-          }
-          return a.concat(b.reverse())
-        })
-      } else {
-        // the Transamerica Pyramid, corner-on: its left face in shadow, the
-        // two "wings" (lift shafts) standing out of its flanks, and the spire
-        const roof = top * 0.8
-        const at = (h) => lerp(hw, 1.3, h / roof)
-        const w0 = top * 0.47
-        const w1 = top * 0.7
-        const flank = (g) => [
-          T(g * hw, -2),
-          T(g * at(w0), w0),
-          T(g * (at(w0) + 0.8), w0),
-          T(g * (at(w0) + 0.8), w1),
-          T(g * at(w1 + 5), w1 + 5),
-          T(g * 1.3, roof),
-        ]
-        sil = [...flank(-1), T(0, top), ...flank(1).reverse()]
-        sh = [...flank(-1), T(0, top), T(0.4, roof), T(1, -2)]
-        floors = 2.7
       }
       towers.push({
         v,
@@ -1386,28 +1326,21 @@ export const Backdrop = memo(function Backdrop({
         sil,
         sh,
         floors,
-        crown,
         mast,
-        lattice,
         T,
       })
     }
 
   // everything on the right, back to front, for the ink and window culls
-  const stack = [
-    ...towers.filter((o) => o.tone !== 'stone').map((o) => o.sil),
-    ...towers.filter((o) => o.tone === 'stone').map((o) => o.sil),
-  ].map(boxed)
+  const stack = towers.map((o) => boxed(o.sil))
   const nearer = (P) => stack.slice(stack.findIndex((b) => b.P === P) + 1)
 
-  const fillLit = { city: '', glass: '', stone: '' }
-  const fillSh = { city: '', glass: '', stone: '' }
+  const fillLit = { city: '', glass: '' }
+  const fillSh = { city: '', glass: '' }
   let floorLines = ''
   let cityInk = ''
   let lights = ''
-  let white = ''
   let glow = ''
-  let halo = ''
   let red = ''
   const rl = rng(53)
   towers.forEach((o, i) => {
@@ -1416,7 +1349,7 @@ export const Backdrop = memo(function Backdrop({
     const fr = nearer(o.sil)
     cityInk += inkPoly(o.sil, fr, {
       buried,
-      w: iw(o.tone === 'stone' ? 1.3 : 1.1),
+      w: iw(1.1),
       min: 0.35,
       seed: 100 + i * 13,
     })
@@ -1453,50 +1386,11 @@ export const Backdrop = memo(function Backdrop({
         if (a == null || b - a < 1.5) continue
         floorLines += segRuns([a + 0.6, y], [b - 0.6, y], fr, mask)
       }
-    } else {
-      // Salesforce: vertical fins up to the open crown, which glows at night
-      for (let d = -0.8; d <= 0.81; d += 0.2) {
-        const a = o.T(d * o.w * 0.4, 8)
-        const b = o.T(d * o.w * 0.33, o.top * 0.86)
-        floorLines += segRuns(a, b, fr, mask)
-      }
-      const c = Y(o.crown)
-      const inT = rowOf(o.sil, c)
-      let a = lo
-      let b = hi
-      for (let x = lo; x <= hi; x += 0.5)
-        if (inT(x)) {
-          a = Math.max(a, x)
-          break
-        }
-      for (let x = hi; x >= lo; x -= 0.5)
-        if (inT(x)) {
-          b = Math.min(b, x)
-          break
-        }
-      floorLines += segRuns([a, c], [b, c], fr, null)
-      // the lit crown, its lattice cut out, in a cool halo of its own shape
-      const cap = o.sil.filter((p) => p[1] <= c + 0.5)
-      white += poly(cap) + o.lattice.map(poly).join('')
-      // (wider and taller than the crown, most of all round its middle, and
-      // closing in on the shaft at the crown's foot)
-      const gx = o.T(0, 0)[0]
-      halo += poly(
-        cap.map(([x, y]) => {
-          const u = clamp((c - y) / (c - Y(o.top)), 0, 1)
-          return [
-            gx + (x - gx) * (1.12 + 0.9 * u * (1 - u)),
-            c - (c - y) * 1.22,
-          ]
-        }),
-      )
-      red += circle(...o.T(0, o.top + 1.2), iw(1.2))
     }
-    if (o.kind === 'ta') red += circle(...o.T(0, o.top + 1), iw(1.1))
     if (o.mast) red += circle(...o.mast[1], iw(1))
     // window lights: a loose grid, about a third of them on
     const cut = near(fr, o.sil).concat(near(mask, o.sil))
-    for (let h = (o.crown || o.top) - 5; h > 6; h -= 3.4) {
+    for (let h = o.top - 5; h > 6; h -= 3.4) {
       const y = Y(h)
       if (rowHidden(y)) {
         // (the same dice are thrown, so the lit windows stay put)
@@ -1648,8 +1542,8 @@ export const Backdrop = memo(function Backdrop({
       <path d={fillSh.city} fill={CITY_SH} />
       <path d={fillLit.glass} fill={GLASS} />
       <path d={fillSh.glass} fill={GLASS_SH} />
-      <path d={fillLit.stone + poly(cell) + poly(lhouse)} fill={STONE} />
-      <path d={fillSh.stone + cellSh + poly(lantern)} fill={STONE_SH} />
+      <path d={poly(cell) + poly(lhouse)} fill={STONE} />
+      <path d={cellSh + poly(lantern)} fill={STONE_SH} />
       <path
         d={floorLines}
         fill="none"
@@ -1660,14 +1554,6 @@ export const Backdrop = memo(function Backdrop({
       <path d={cityInk + alInk} fill={INK} opacity="0.85" />
       {/* night */}
       <path className="nt" d={glow} opacity="0.32" {...own(GLOW)} />
-      <path className="nt" d={halo} opacity="0.16" {...own(HALO)} />
-      <path
-        className="nt"
-        d={white}
-        fillRule="evenodd"
-        opacity="0.72"
-        {...own(WHITE)}
-      />
       <path className="nt" d={lights} {...own(LIT)} />
       <path className="nt" d={streaks} opacity="0.7" {...own(LIT)} />
       <path className="nt" d={red} {...own(RED)} />
