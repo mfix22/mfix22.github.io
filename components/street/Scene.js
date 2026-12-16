@@ -272,7 +272,7 @@ export function Scene({
         return null
       })}
 
-      {drawn && <Extras layout={layout} />}
+      {drawn && <Extras layout={layout} introBox={introBox} />}
 
       {stage >= MIKE && (
         <g onClick={onMike} style={{ cursor: 'pointer' }}>
