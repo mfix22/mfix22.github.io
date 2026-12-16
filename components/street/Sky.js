@@ -742,9 +742,9 @@ function polyDist(x, y, pts) {
   return inside ? 0 : best
 }
 
-// How far San Francisco reaches over the horizon, in backdrop units
-// (Salesforce Tower's crown, the tallest thing across the bay; Backdrop.js).
-const CITY_TOP = 172
+// How far San Francisco reaches over the horizon, in backdrop units (the
+// tallest downtown tower's mast and its light; Backdrop.js).
+const CITY_TOP = 156
 
 /**
  * What the flock (Props.js Extras) must keep out of, as boxes in viewBox
